@@ -1,65 +1,266 @@
-import Image from "next/image";
+'use client';
 
-export default function Home() {
+export const dynamic = 'force-static';
+
+
+import React, { useState, useRef, useEffect } from 'react';
+import {
+  Box,
+  Card,
+  CardContent,
+  Tabs,
+  Tab,
+  TextField,
+  Button,
+  Typography,
+  RadioGroup,
+  FormControlLabel,
+  Radio,
+  Divider,
+  CircularProgress,
+  Grid
+} from '@mui/material';
+import { Camera, StopCircle, LogIn } from 'lucide-react';
+import { useTranslations, useLocale } from 'next-intl';
+import { useRouter, usePathname } from '@/navigation';
+import backend from '@/lib/axios';
+
+export default function LoginPage() {
+  const t = useTranslations();
+  const locale = useLocale();
+  const router = useRouter();
+  const pathname = usePathname();
+
+  const [tab, setTab] = useState(0);
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
+  const [isCapturing, setIsCapturing] = useState(false);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const intervalRef = useRef<NodeJS.Timeout | null>(null);
+
+  const handleTabChange = (event: React.SyntheticEvent, newValue: number) => {
+    setTab(newValue);
+  };
+
+  const setLocale = (newLocale: string) => {
+    window.dispatchEvent(new CustomEvent('switch-locale', { detail: newLocale }));
+  };
+
+  const toggleCamera = async () => {
+    if (isCapturing) {
+      stopCamera();
+    } else {
+      await startCamera();
+    }
+  };
+
+  const startCamera = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+      }
+      streamRef.current = stream;
+      setIsCapturing(true);
+      intervalRef.current = setInterval(() => {
+        captureAndSend();
+      }, 2000);
+    } catch (error) {
+      console.error('Camera Error:', error);
+      // Replace with a real notification system later
+      alert('Unable to access camera');
+    }
+  };
+
+  const stopCamera = () => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach(track => track.stop());
+      streamRef.current = null;
+    }
+    if (intervalRef.current) {
+      clearInterval(intervalRef.current);
+      intervalRef.current = null;
+    }
+    setIsCapturing(false);
+  };
+
+  const captureAndSend = () => {
+    if (!videoRef.current) return;
+
+    const canvas = document.createElement('canvas');
+    const video = videoRef.current;
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.drawImage(video, 0, 0);
+
+    canvas.toBlob(async (blob) => {
+      if (!blob) return;
+      const formData = new FormData();
+      formData.append('image_file', blob, 'capture.jpg');
+
+      try {
+        const res: any = await backend.post('/ems/recognizeEmployee', formData, {
+          headers: { 'Content-Type': 'multipart/form-data' }
+        });
+
+        if (res.ret_code === 0) {
+          stopCamera();
+          localStorage.setItem('ems_session', JSON.stringify(res.user));
+          router.push('/dashboard');
+        } else if (res.ret_code === -5) {
+          // Face not recognized, continue
+        } else {
+          alert('Recognition Failed: ' + res.msg);
+          stopCamera();
+        }
+      } catch (error: any) {
+        console.error('API Error:', error);
+      }
+    }, 'image/jpeg');
+  };
+
+  const handleLogin = async () => {
+    if (!username || !password) return;
+
+    setIsLoading(true);
+    try {
+      const res: any = await backend.post('/global-user/login', {
+        username,
+        password,
+        app: 'ems',
+      });
+      setIsLoading(false);
+
+      if (res === 'wrong') {
+        alert(t('wrong_username_or_password'));
+      } else if (res === 'disable') {
+        alert(t('account_disabled'));
+      } else {
+        localStorage.setItem('ems_session', JSON.stringify(res));
+        router.push('/dashboard');
+      }
+    } catch (error: any) {
+      setIsLoading(false);
+      console.error('Login Error:', error);
+    }
+  };
+
+  useEffect(() => {
+    const session = localStorage.getItem('ems_session');
+    if (session) {
+      router.push('/dashboard');
+    }
+    return () => stopCamera();
+  }, [router]);
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+    <Box
+      sx={{
+        height: '100vh',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        bgcolor: '#f5f5f5'
+      }}
+    >
+      <Card sx={{ maxWidth: 400, width: '100%', elevation: 8 }}>
+        <Box sx={{ bgcolor: 'primary.main', color: 'white', p: 2 }}>
+          <Typography variant="h6" align="center">
+            {t('login')}
+          </Typography>
+        </Box>
+
+        <Tabs value={tab} onChange={handleTabChange} variant="fullWidth">
+          <Tab label="Facial Login" />
+          <Tab label="Manual Login" />
+        </Tabs>
+
+        <CardContent>
+          {tab === 0 ? (
+            <Box sx={{ textAlign: 'center' }}>
+              <video
+                ref={videoRef}
+                autoPlay
+                muted
+                style={{
+                  width: '100%',
+                  height: 200,
+                  backgroundColor: '#b3b3b3',
+                  marginBottom: 16,
+                  objectFit: 'cover'
+                }}
+              />
+              <Button
+                variant="contained"
+                startIcon={isCapturing ? <StopCircle /> : <Camera />}
+                onClick={toggleCamera}
+                sx={{ mb: 2 }}
+              >
+                {isCapturing ? 'Stop Camera' : 'Start Camera'}
+              </Button>
+              {isCapturing && (
+                <Typography variant="caption" display="block">
+                  Auto-capturing every 2 seconds...
+                </Typography>
+              )}
+            </Box>
+          ) : (
+            <Box component="form" noValidate sx={{ mt: 1 }}>
+              <TextField
+                margin="normal"
+                required
+                fullWidth
+                label={t('username')}
+                autoFocus
+                size="small"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+              />
+              <TextField
+                margin="normal"
+                required
+                fullWidth
+                label={t('password')}
+                type="password"
+                size="small"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                onKeyPress={(e) => e.key === 'Enter' && handleLogin()}
+              />
+
+              <Divider sx={{ my: 2 }} />
+
+              <RadioGroup
+                row
+                value={locale}
+                onChange={(e) => setLocale(e.target.value)}
+                sx={{ justifyContent: 'center' }}
+              >
+                <FormControlLabel value="en" control={<Radio size="small" />} label={t('english')} />
+                <FormControlLabel value="cn" control={<Radio size="small" />} label={t('chinese')} />
+                <FormControlLabel value="vi" control={<Radio size="small" />} label={t('vietnamese')} />
+              </RadioGroup>
+
+              <Divider sx={{ mt: 2 }} />
+
+              <Box sx={{ display: 'flex', justifyContent: 'flex-end', mt: 3 }}>
+                <Button
+                  variant="contained"
+                  onClick={handleLogin}
+                  disabled={isLoading}
+                  startIcon={isLoading ? <CircularProgress size={20} /> : <LogIn />}
+                >
+                  {t('login')}
+                </Button>
+              </Box>
+            </Box>
+          )}
+        </CardContent>
+      </Card>
+    </Box>
   );
 }
