@@ -133,29 +133,64 @@ export default function MaintenancePage() {
         }
     };
 
-    const getMaintenanceType = async () => {
-        try {
-            const res: any = await backend.get('/ems/getMaintenanceType');
-            if (res?.success) {
-                const secondary = (res.data || []).filter((i: any) => i.level === 2).map((i: any) => ({
-                    vi: i.task_vi || '',
-                    en: i.task_en || '',
-                    cn: i.task_cn || '',
-                    state: null
-                }));
-                const tertiary = (res.data || []).filter((i: any) => i.level === 3).map((i: any) => ({
-                    vi: i.task_vi || '',
-                    en: i.task_en || '',
-                    cn: i.task_cn || '',
-                    state: null
-                }));
-                setSecondaryTasks(secondary);
-                setTertiaryTasks(tertiary);
+const getMaintenanceType = async () => {
+  try {
+    const res: any = await backend.get('/ems/getMaintenanceType');
+
+    if (res?.success && Array.isArray(res.data)) {
+      const secondary: any[] = [];
+      const tertiary: any[] = [];
+
+      res.data.forEach((item: any) => {
+        // ---- 2nd level ----
+        if (item['2nd_level_maintenance']) {
+          try {
+            const parsed = JSON.parse(item['2nd_level_maintenance']);
+            if (Array.isArray(parsed)) {
+              parsed.forEach((t: any) => {
+                secondary.push({
+                  vi: t.vi || '',
+                  en: t.en || '',
+                  cn: t.cn || '',
+                  state: null,
+                });
+              });
             }
-        } catch (err) {
-            console.error('getMaintenanceType error:', err);
+          } catch (e) {
+            console.error('Parse 2nd_level_maintenance error', e);
+          }
         }
-    };
+
+        // ---- 3rd level ----
+        if (item['3rd_level_maintenance']) {
+          try {
+            const parsed = JSON.parse(item['3rd_level_maintenance']);
+            if (Array.isArray(parsed)) {
+              parsed.forEach((t: any) => {
+                tertiary.push({
+                  vi: t.vi || '',
+                  en: t.en || '',
+                  cn: t.cn || '',
+                  state: null,
+                });
+              });
+            }
+          } catch (e) {
+            console.error('Parse 3rd_level_maintenance error', e);
+          }
+        }
+      });
+
+      setSecondaryTasks(secondary);
+      setTertiaryTasks(tertiary);
+
+      console.log('setSecondaryTasks', secondary);
+      console.log('setTertiaryTasks', tertiary);
+    }
+  } catch (err) {
+    console.error('getMaintenanceType error:', err);
+  }
+};
 
     useEffect(() => {
         getDeptAndAreaList();
@@ -396,17 +431,40 @@ export default function MaintenancePage() {
 
     return (
         <PageLayout>
-            <Box sx={{ p: { xs: 2, md: 4 } }}>
+            <Box sx={{ p: { xs: 2, md: 2 } }}>
                 {!showForm ? (
-                    <Box sx={{ textAlign: 'center', py: 8 }}>
-                        <Typography variant="h4" gutterBottom>{t('Maintenance')}</Typography>
-                        <Box sx={{ mb: 4 }}>
-                            <QrCode size={120} style={{ opacity: 0.5 }} />
+                    <Box sx={{ textAlign: 'center', py: 0 }}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', mb: 3, mr:5 }}>
+                                <IconButton onClick={() => router.push('/dashboard')} sx={{ mr: 2, mb: 2 }}>
+                                <ArrowLeft strokeWidth={2.5} color="#000"/>
+                            </IconButton>
+                        <Typography variant="h3" gutterBottom>{t('Maintenance')}</Typography>
+                        </Box>
+                        <Box
+                            sx={{
+                                mb: 3,
+                                display: 'flex',
+                                justifyContent: 'center', // căn giữa toàn khối
+                            }}
+                        >
+                            <Box
+                                sx={{
+                                    border: '2px solid #ccc',
+                                    borderRadius: '12px',
+                                    p: 0,
+                                    bgcolor: '#fafafa',
+                                    display: 'inline-flex', // 🔑 chỉ ôm nội dung
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                }}
+                            >
+                                <QrCode size={150} style={{ opacity: 0.5 }} />
+                            </Box>
                         </Box>
                         <Button
                             variant="contained"
                             color="warning"
-                            sx={{ mb: 4, px: 4 }}
+                            sx={{ mb: 3, px: 4 }}
                             onClick={() => alert('QR Scanner not implemented')}
                         >
                             {t('Scan QR')}
@@ -434,10 +492,12 @@ export default function MaintenancePage() {
                         </Box>
                     </Box>
                 ) : (
-                    <Card sx={{ p: 3 }}>
-                        <Box sx={{ display: 'flex', alignItems: 'center', mb: 3 }}>
+
+                    
+                    <Card sx={{ p: 1 }}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', mb: 1 }}>
                             <IconButton onClick={() => setShowForm(false)} sx={{ mr: 2 }}>
-                                <ArrowLeft />
+                                <ArrowLeft strokeWidth={2.5} color="#000"/>
                             </IconButton>
                             <Typography variant="h5">{t('Maintenance Registration')}</Typography>
                         </Box>
@@ -481,13 +541,6 @@ export default function MaintenancePage() {
                                     onChange={(_, v) => setForm({ ...form, storageArea: v || '' })}
                                     renderInput={(params) => <TextField {...params} label={t('Storage Area')} size="small" sx={{ mb: 2 }} />}
                                 />
-                                <TextField
-                                    fullWidth
-                                    label={t('Manager Dept')}
-                                    value={form.manageDept}
-                                    size="small"
-                                    InputProps={{ readOnly: true }}
-                                />
                             </Grid>
 
                             <Grid size={{ xs: 12, md: 6 }}>
@@ -515,13 +568,13 @@ export default function MaintenancePage() {
                             {/* Secondary Maintenance Table */}
                             <Grid size={{ xs: 12 }}>
                                 <Typography variant="subtitle1" sx={{ mt: 2, mb: 1, fontWeight: 'bold', color: 'primary.main' }}>
-                                    {t('Second Maintenance Item')}
+                                    {t('2nd Maintenance Items')}
                                 </Typography>
                                 <TableContainer component={Paper} variant="outlined">
                                     <Table size="small">
                                         <TableHead sx={{ bgcolor: '#f5f5f5' }}>
                                             <TableRow>
-                                                <TableCell sx={{ width: '60%' }}>{t('Maintenance Item')}</TableCell>
+                                                <TableCell sx={{ width: '60%' }}>{t('Item Description')}</TableCell>
                                                 <TableCell align="center">{t('Status Maintenance')}</TableCell>
                                             </TableRow>
                                         </TableHead>
@@ -581,13 +634,13 @@ export default function MaintenancePage() {
                             {/* Tertiary Maintenance Table */}
                             <Grid size={{ xs: 12, md: 6 }}>
                                 <Typography variant="subtitle1" sx={{ mt: 2, mb: 1, fontWeight: 'bold', color: 'primary.main' }}>
-                                    {t('Third Maintenance Item')}
+                                    {t('3rd Maintenance Items')}
                                 </Typography>
                                 <TableContainer component={Paper} variant="outlined">
                                     <Table size="small">
                                         <TableHead sx={{ bgcolor: '#f5f5f5' }}>
                                             <TableRow>
-                                                <TableCell>{t('Maintenance Item')}</TableCell>
+                                                <TableCell>{t('Item Description')}</TableCell>
                                                 <TableCell align="center">{t('Status Maintenance')}</TableCell>
                                             </TableRow>
                                         </TableHead>
@@ -655,14 +708,14 @@ export default function MaintenancePage() {
                                         <Mic />
                                     </IconButton>
                                 </Box>
-                                <TextField
+                                {/* <TextField
                                     fullWidth
                                     multiline
                                     rows={10}
                                     placeholder={t('Please describe the maintenance details')}
                                     value={form.note}
                                     onChange={(e) => setForm({ ...form, note: e.target.value })}
-                                />
+                                /> */}
                             </Grid>
 
                             <Grid size={{ xs: 12 }} sx={{ display: 'flex', justifyContent: 'space-between', mt: 4 }}>

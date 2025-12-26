@@ -21,7 +21,7 @@ export default async function RootLayout({
     children: React.ReactNode;
 }>) {
     const locale = defaultLocale;
-    const locales = ['en', 'vi', 'cn'];
+    const locales = ['en', 'vi', 'cn',];
     const allMessages: Record<string, any> = {};
 
     for (const l of locales) {
