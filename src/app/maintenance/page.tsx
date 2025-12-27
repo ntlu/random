@@ -99,6 +99,7 @@ export default function MaintenancePage() {
         inspectionDate: '',
         nextInspection: '',
         note: '',
+        cancel: null as any,
     });
 
     const [maintenanceTypeTemplates, setMaintenanceTypeTemplates] = useState<any[]>([]);
@@ -127,8 +128,6 @@ export default function MaintenancePage() {
     const [snackbar, setSnackbar] = useState({ show: false, msg: '', severity: 'info' as 'info' | 'success' | 'warning' | 'error' });
 
     const searchTimer = useRef<any>(null);
-    const [isRecording, setIsRecording] = useState(false);
-    const [recognition, setRecognition] = useState<any>(null);
 
     const areasForSelectedDept = useMemo(() => {
         return areasByDept[form.storageDept] || [];
@@ -332,27 +331,9 @@ export default function MaintenancePage() {
             setForm(prev => ({ ...prev, note: (prev.note || '') + ' ' + text }));
         };
 
-        recognizer.onend = () => {
-            if (isRecording) recognizer.start();
-        };
-
-        setRecognition(recognizer);
     };
 
-    const toggleSTT = () => {
-        if (!recognition) {
-            notify(t('Speech recognition not supported'), 'warning');
-            return;
-        }
 
-        if (isRecording) {
-            recognition.stop();
-            setIsRecording(false);
-        } else {
-            recognition.start();
-            setIsRecording(true);
-        }
-    };
 
     const hydrateFromLocalStorage = () => {
         try {
@@ -368,6 +349,7 @@ export default function MaintenancePage() {
                 storageDept: item.storage_dept || item.belong_dept || '',
                 storageArea: item.storage_area || item.area_code || '',
                 status: item.status || 'in-use',
+                cancel: item.cancel || null,
             }));
 
             if (item.last_maintenance_date) {
@@ -656,59 +638,24 @@ export default function MaintenancePage() {
     };
 
     const resetToTop = () => {
-        // @ts-ignore
-        if (form.cancel) {
-            localStorage.removeItem('ems:selectedAsset');
-            router.push('/tbl-deleted-data');
-            return;
-        }
-        setShowForm(false);
-        setSearchQuery('');
-        setSelectedAsset(null);
-        setForm({
-            assetCode: '',
-            assetNumber: '',
-            assetName: {} as any,
-            categoryMain: '',
-            categoryMiddle: '',
-            categorySub: '',
-            storageDept: '',
-            storageArea: '',
-            status: 'in-use',
-            lastMaintenance: '',
-            photo: null as Blob | null,
-            actions: '' as 'secondary' | 'tertiary' | '',
-            spec: '',
-            standard: '',
-            maker: '',
-            model: '',
-            serialNumber: '',
-            manageDept: '',
-            inspectionDate: new Date().toISOString().split('T')[0],
-            nextInspection: '',
-            note: '',
-        });
-        setSecondaryTasks([]);
-        setTertiaryTasks([]);
-        setPreviewUrl('');
-        setLastMaintenanceFromLS(false);
         localStorage.removeItem('ems:selectedAsset');
+        router.back();
     };
 
 
     return (
         <PageLayout>
-            <Box sx={{ p: { xs: 2, md: 3 }, bgcolor: '#f4f7f9', minHeight: '100vh' }}>
+            <Box sx={{ p: { xs: 2, md: 3 }, bgcolor: '#f4f7f9', minHeight: '90vh' }}>
                 {!showForm ? (
-                    <Box sx={{ textAlign: 'center', py: 8 }}>
-                        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', mb: 3 }}>
+                    <Box sx={{ textAlign: 'center', py: 0 }}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', mb: 1, mr: 8 }}>
                             <IconButton onClick={() => router.push('/dashboard')} sx={{ mr: 2 }}>
                                 <ArrowLeft strokeWidth={2.5} color="#000" />
                             </IconButton>
-                            <Typography variant="h3" fontWeight="bold">{t('Maintenance')}</Typography>
+                            <Typography variant="h4" fontWeight="bold">{t('Maintenance')}</Typography>
                         </Box>
 
-                        <Box sx={{ mb: 4, display: 'flex', justifyContent: 'center' }}>
+                        <Box sx={{ mb: 2, display: 'flex', justifyContent: 'center' }}>
                             <Box sx={{ border: '2px solid #ccc', borderRadius: '12px', p: 3, bgcolor: '#fff', boxShadow: 1 }}>
                                 <QrCode size={120} style={{ opacity: 0.3 }} />
                             </Box>
@@ -733,7 +680,7 @@ export default function MaintenancePage() {
                                 renderInput={(params) => (
                                     <TextField
                                         {...params}
-                                        label={t('Enter Asset Number')}
+                                        label={t('Search Asset Number')}
                                         variant="outlined"
                                         fullWidth
                                         sx={{ bgcolor: '#fff', borderRadius: 1 }}
@@ -751,296 +698,321 @@ export default function MaintenancePage() {
                         </Box>
                     </Box>
                 ) : (
-                    <Card sx={{ p: 0, borderRadius: 2, boxShadow: 3, overflow: 'hidden' }}>
-                        {/* Header */}
-                        <Box sx={{ p: 2, bgcolor: '#fff', borderBottom: '1px solid #eee', display: 'flex', alignItems: 'center' }}>
-                            <Box sx={{ width: 40, height: 24, bgcolor: '#FF9800', borderRadius: '4px', display: 'flex', alignItems: 'center', justifyContent: 'center', mr: 2, cursor: 'pointer' }} onClick={resetToTop}>
-                                <ArrowLeft size={16} color="#fff" strokeWidth={3} />
-                            </Box>
-                            <Typography variant="h6" fontWeight="bold" sx={{ color: '#444' }}>{t('Asset Information')}</Typography>
-                        </Box>
+                    <Grid container justifyContent="center">
+                        <Grid size={{ xs: 12, md: 8 }}>
+                            <Card sx={{ p: 0, borderRadius: 2, boxShadow: 3, overflow: 'hidden' }}>
+                                {/* Header */}
+                                <Box sx={{ p: 2, bgcolor: '#fff', borderBottom: '1px solid #eee', display: 'flex', alignItems: 'center' }}>
+                                    <Box sx={{ width: 40, height: 24, bgcolor: '#FF9800', borderRadius: '4px', display: 'flex', alignItems: 'center', justifyContent: 'center', mr: 2, cursor: 'pointer' }} onClick={resetToTop}>
+                                        <ArrowLeft size={16} color="#fff" strokeWidth={3} />
+                                    </Box>
+                                    <Typography variant="h6" fontWeight="bold" sx={{ color: '#444' }}>{t('Asset Information')}</Typography>
+                                </Box>
 
-                        <Box sx={{ p: 3 }}>
-                            <Grid container spacing={3}>
-                                {/* Left: Info List */}
-                                <Grid size={{ xs: 12, md: 6 }}>
-                                    <Paper variant="outlined" sx={{ p: 2, bgcolor: '#F8F9FA', borderRadius: 2 }}>
-                                        <Grid container spacing={2}>
-                                            {[
-                                                { label: t('Equipment Name'), value: getLocalizedText(form.assetName) },
-                                                { label: t('Asset Number'), value: form.assetCode },
-                                                { label: t('Item Number'), value: form.assetNumber },
-                                            ].map((item, idx) => (
-                                                <React.Fragment key={idx}>
-                                                    <Grid size={{ xs: 5 }}><Typography variant="body2" color="textSecondary">{item.label}</Typography></Grid>
-                                                    <Grid size={{ xs: 7 }}><Typography variant="body2" fontWeight="500">{item.value || '-'}</Typography></Grid>
-                                                </React.Fragment>
-                                            ))}
-                                            <Grid size={{ xs: 12 }}><Divider sx={{ my: 1 }} /></Grid>
-                                            {[
-                                                { label: t('Main Category'), value: form.categoryMain },
-                                                { label: t('Middle Category'), value: form.categoryMiddle },
-                                                { label: t('Sub Category'), value: form.categorySub },
-                                            ].map((item, idx) => (
-                                                <React.Fragment key={idx}>
-                                                    <Grid size={{ xs: 5 }}><Typography variant="body2" color="textSecondary">{item.label}</Typography></Grid>
-                                                    <Grid size={{ xs: 7 }}><Typography variant="body2">{item.value || '-'}</Typography></Grid>
-                                                </React.Fragment>
-                                            ))}
+                                <Box sx={{ p: 3 }}>
+                                    <Grid container spacing={3}>
+                                        {/* Left: Info List */}
+                                        <Grid size={{ xs: 12, md: 6 }}>
+                                            <Paper variant="outlined" sx={{ p: 2, bgcolor: '#F8F9FA', borderRadius: 2 }}>
+                                                <Grid container spacing={2}>
+                                                    {[
+                                                        { label: t('Equipment Name'), value: getLocalizedText(form.assetName) },
+                                                        { label: t('Asset Number'), value: form.assetCode },
+                                                        { label: t('Item Number'), value: form.assetNumber },
+                                                    ].map((item, idx) => (
+                                                        <React.Fragment key={idx}>
+                                                            <Grid size={{ xs: 5 }}><Typography variant="body2" color="textSecondary">{item.label}</Typography></Grid>
+                                                            <Grid size={{ xs: 7 }}><Typography variant="body2" fontWeight="500">{item.value || '-'}</Typography></Grid>
+                                                        </React.Fragment>
+                                                    ))}
+                                                    <Grid size={{ xs: 12 }}><Divider sx={{ my: 1 }} /></Grid>
+                                                    {[
+                                                        { label: t('Main Category'), value: form.categoryMain },
+                                                        { label: t('Middle Category'), value: form.categoryMiddle },
+                                                        { label: t('Sub Category'), value: form.categorySub },
+                                                    ].map((item, idx) => (
+                                                        <React.Fragment key={idx}>
+                                                            <Grid size={{ xs: 5 }}><Typography variant="body2" color="textSecondary">{item.label}</Typography></Grid>
+                                                            <Grid size={{ xs: 7 }}><Typography variant="body2">{item.value || '-'}</Typography></Grid>
+                                                        </React.Fragment>
+                                                    ))}
+                                                </Grid>
+                                            </Paper>
                                         </Grid>
-                                    </Paper>
-                                </Grid>
 
-                                {/* Right: Photo Upload */}
-                                <Grid size={{ xs: 12, md: 6 }}>
-                                    <Box
-                                        sx={{
-                                            height: '100%',
-                                            border: '2px dashed #D1D9E0',
-                                            borderRadius: 2,
-                                            display: 'flex',
-                                            flexDirection: 'column',
-                                            alignItems: 'center',
-                                            justifyContent: 'center',
-                                            p: 3,
-                                            bgcolor: '#fff',
-                                            position: 'relative'
-                                        }}
-                                    >
-                                        {previewUrl ? (
-                                            <>
-                                                <img src={previewUrl} alt="Preview" style={{ maxWidth: '100%', maxHeight: 200, borderRadius: 8 }} />
-                                                <IconButton
-                                                    onClick={clearPhoto}
-                                                    sx={{ position: 'absolute', top: 8, right: 8, bgcolor: 'rgba(255,255,255,0.8)' }}
-                                                >
-                                                    <X size={18} />
-                                                </IconButton>
-                                            </>
-                                        ) : (
-                                            <Typography variant="body2" color="textSecondary" sx={{ mb: 2 }}>
-                                                {t('Click a button below to upload or take a photo')}
-                                            </Typography>
-                                        )}
-                                        <Box sx={{ display: 'flex', gap: 2, mt: previewUrl ? 2 : 0 }}>
-                                            <Button variant="outlined" startIcon={<Upload size={18} />} onClick={triggerUpload} sx={{ bgcolor: '#eee', borderColor: '#ccc', color: '#555' }}>
-                                                {t('UPLOAD')}
-                                            </Button>
-                                            <Button variant="outlined" startIcon={<Camera size={18} />} onClick={triggerCamera} sx={{ bgcolor: '#eee', borderColor: '#ccc', color: '#555' }}>
-                                                {t('TAKE PHOTO')}
-                                            </Button>
-                                        </Box>
-                                        <input type="file" hidden ref={fileInputRef} accept="image/*" onChange={handlePhotoCapture} />
-                                        <input type="file" hidden ref={cameraInputRef} accept="image/*" capture="environment" onChange={handlePhotoCapture} />
-                                    </Box>
-                                </Grid>
+                                        {/* Right: Photo Upload */}
+                                        <Grid size={{ xs: 12, md: 6 }}>
+                                            <Box
+                                                sx={{
+                                                    height: '100%',
+                                                    border: '2px dashed #D1D9E0',
+                                                    borderRadius: 2,
+                                                    display: 'flex',
+                                                    flexDirection: 'column',
+                                                    alignItems: 'center',
+                                                    justifyContent: 'center',
+                                                    p: 3,
+                                                    bgcolor: '#fff',
+                                                    position: 'relative'
+                                                }}
+                                            >
+                                                {previewUrl ? (
+                                                    <>
+                                                        <img src={previewUrl} alt="Preview" style={{ maxWidth: '100%', maxHeight: 200, borderRadius: 8 }} />
+                                                        <IconButton
+                                                            onClick={clearPhoto}
+                                                            sx={{ position: 'absolute', top: 8, right: 8, bgcolor: 'rgba(255,255,255,0.8)' }}
+                                                        >
+                                                            <X size={18} />
+                                                        </IconButton>
+                                                    </>
+                                                ) : (
+                                                    <Typography variant="body2" color="textSecondary" sx={{ mb: 2 }}>
+                                                        {t('Click a button below to upload or take a photo')}
+                                                    </Typography>
+                                                )}
+                                                <Box sx={{ display: 'flex', gap: 2, mt: previewUrl ? 2 : 0 }}>
+                                                    <Button variant="outlined" startIcon={<Upload size={18} />} onClick={triggerUpload} sx={{ bgcolor: '#eee', borderColor: '#ccc', color: '#555' }}>
+                                                        {t('Upload')}
+                                                    </Button>
+                                                    <Button variant="outlined" startIcon={<Camera size={18} />} onClick={triggerCamera} sx={{ bgcolor: '#eee', borderColor: '#ccc', color: '#555' }}>
+                                                        {t('Take Photo')}
+                                                    </Button>
+                                                </Box>
+                                                <input type="file" hidden ref={fileInputRef} accept="image/*" onChange={handlePhotoCapture} />
+                                                <input type="file" hidden ref={cameraInputRef} accept="image/*" capture="environment" onChange={handlePhotoCapture} />
+                                            </Box>
+                                        </Grid>
 
-                                {/* Storage */}
-                                <Grid size={{ xs: 12, md: 6 }}>
-                                    <Autocomplete
-                                        options={departments}
-                                        value={form.storageDept}
-                                        onChange={(_, v) => setForm({ ...form, storageDept: v || '' })}
-                                        renderInput={(params) => <TextField {...params} label={t('Storage Department')} size="small" fullWidth />}
-                                    />
-                                </Grid>
-                                <Grid size={{ xs: 12, md: 6 }}>
-                                    <Autocomplete
-                                        options={areasForSelectedDept}
-                                        value={form.storageArea}
-                                        onChange={(_, v) => setForm({ ...form, storageArea: v || '' })}
-                                        renderInput={(params) => <TextField {...params} label={t('Storage Area')} size="small" fullWidth />}
-                                    />
-                                </Grid>
-
-                                {/* Asset Status */}
-                                <Grid size={{ xs: 12 }}>
-                                    <Typography variant="subtitle2" fontWeight="bold" gutterBottom sx={{ color: '#555' }}>{t('Asset Status')}</Typography>
-                                    <ToggleButtonGroup
-                                        value={form.status}
-                                        exclusive
-                                        onChange={(_, val) => val && setForm({ ...form, status: val })}
-                                        size="small"
-                                        sx={{
-                                            display: 'flex',
-                                            flexWrap: 'wrap',
-                                            gap: 1,
-                                            '& .MuiToggleButtonGroup-grouped': {
-                                                border: '1px solid #ccc !important',
-                                                borderRadius: '4px !important',
-                                                px: 2,
-                                                bgcolor: '#F5F5F5',
-                                                color: '#777',
-                                                '&.Mui-selected': {
-                                                    bgcolor: '#1976D2',
-                                                    color: '#fff',
-                                                    '&:hover': { bgcolor: '#1565C0' }
-                                                }
-                                            }
-                                        }}
-                                    >
-                                        <ToggleButton value="idle">{t('IDLE (ON PRODUCTION LINE)')}</ToggleButton>
-                                        <ToggleButton value="in-use">{t('IN USE')}</ToggleButton>
-                                        <ToggleButton value="under_maintenance">{t('UNDER MAINTENANCE')}</ToggleButton>
-                                        <ToggleButton value="repaired">{t('BEING REPAIRED')}</ToggleButton>
-                                    </ToggleButtonGroup>
-                                </Grid>
-
-                                {/* Actions */}
-                                <Grid size={{ xs: 12 }}>
-                                    <Typography variant="subtitle2" fontWeight="bold" gutterBottom sx={{ color: '#555' }}>{t('Actions')}</Typography>
-                                    <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 2 }}>
-                                        <ToggleButtonGroup
-                                            value={form.actions}
-                                            exclusive
-                                            onChange={(_, val) => setForm({ ...form, actions: val || '' })}
-                                            size="small"
-                                            sx={{
-                                                '& .MuiToggleButtonGroup-grouped': {
-                                                    border: '1px solid #ccc !important',
-                                                    borderRadius: '4px !important',
-                                                    px: 2,
-                                                    bgcolor: '#F5F5F5',
-                                                    color: '#777',
-                                                    '&.Mui-selected': {
-                                                        bgcolor: '#9E9E9E',
-                                                        color: '#fff'
-                                                    }
-                                                }
-                                            }}
-                                        >
-                                            <ToggleButton value="secondary">{t('2ND MAINTENANCE')}</ToggleButton>
-                                            <ToggleButton value="tertiary">{t('3RD MAINTENANCE')}</ToggleButton>
-                                        </ToggleButtonGroup>
-
-                                        <Box sx={{ ml: 'auto', display: 'flex', alignItems: 'center', gap: 1 }}>
-                                            <Typography variant="body2" color="textSecondary">{t('Previous repair date')}</Typography>
-                                            <TextField
-                                                type="date"
-                                                size="small"
-                                                value={form.inspectionDate}
-                                                onChange={(e) => setForm({ ...form, inspectionDate: e.target.value })}
-                                                sx={{ width: 200 }}
+                                        {/* Storage */}
+                                        <Grid size={{ xs: 6, md: 6 }}>
+                                            <Autocomplete
+                                                options={departments}
+                                                value={form.storageDept}
+                                                onChange={(_, v) => setForm({ ...form, storageDept: v || '' })}
+                                                renderInput={(params) => <TextField {...params} label={t('Storage Department')} size="small" fullWidth />}
                                             />
-                                        </Box>
-                                    </Box>
-                                </Grid>
+                                        </Grid>
+                                        <Grid size={{ xs: 6, md: 6 }}>
+                                            <Autocomplete
+                                                options={areasForSelectedDept}
+                                                value={form.storageArea}
+                                                onChange={(_, v) => setForm({ ...form, storageArea: v || '' })}
+                                                renderInput={(params) => <TextField {...params} label={t('Storage Area')} size="small" fullWidth />}
+                                            />
+                                        </Grid>
 
-                                {/* Task Tables */}
-                                {form.actions === 'secondary' && (
-                                    <Grid size={{ xs: 12 }}>
-                                        <Typography variant="subtitle1" fontWeight="bold" color="primary" sx={{ mb: 1 }}>{t('2nd Maintenance Items')}</Typography>
-                                        <TableContainer component={Paper} variant="outlined">
-                                            <Table size="small">
-                                                <TableHead sx={{ bgcolor: '#eee' }}>
-                                                    <TableRow>
-                                                        <TableCell>{t('Item Description')}</TableCell>
-                                                        <TableCell align="center" sx={{ width: 250 }}>{t('Status Maintenance')}</TableCell>
-                                                    </TableRow>
-                                                </TableHead>
-                                                <TableBody>
-                                                    {secondaryTasks.map((task, idx) => (
-                                                        <TableRow key={idx}>
-                                                            <TableCell>{getLocalizedText(task)}</TableCell>
-                                                            <TableCell align="center">
-                                                                <Box sx={{ display: 'flex', justifyContent: 'center', gap: 1 }}>
-                                                                    <Button size="small" variant={task.state === 'maintenance' ? 'contained' : 'outlined'} color="success" onClick={() => setTaskStatus('secondary', idx, 'maintenance')}>{t('Normal')}</Button>
-                                                                    <Button size="small" variant={task.state === 'repair' ? 'contained' : 'outlined'} color="error" onClick={() => setTaskStatus('secondary', idx, 'repair')}>{t('Repair')}</Button>
-                                                                </Box>
-                                                            </TableCell>
-                                                        </TableRow>
-                                                    ))}
-                                                    <TableRow>
-                                                        <TableCell colSpan={2}>
-                                                            {adding.secondary ? (
-                                                                <Box sx={{ display: 'flex', gap: 1 }}>
-                                                                    <TextField size="small" fullWidth value={newItem.secondary} onChange={(e) => setNewItem({ ...newItem, secondary: e.target.value })} autoFocus />
-                                                                    <Button variant="contained" onClick={() => saveCustomTask('secondary')}>{t('Add')}</Button>
-                                                                    <Button onClick={() => setAdding({ ...adding, secondary: false })}>{t('Cancel')}</Button>
-                                                                </Box>
-                                                            ) : (
-                                                                <Button startIcon={<PlusCircle size={18} />} onClick={() => setAdding({ ...adding, secondary: true })}>{t('Add task')}</Button>
-                                                            )}
-                                                        </TableCell>
-                                                    </TableRow>
-                                                </TableBody>
-                                            </Table>
-                                        </TableContainer>
+                                        {/* Asset Status */}
+                                        <Grid size={{ xs: 12 }}>
+                                            <Typography variant="subtitle2" fontWeight="bold" gutterBottom sx={{ color: '#555' }}>{t('Asset Status')}</Typography>
+                                            <ToggleButtonGroup
+                                                value={form.status}
+                                                exclusive
+                                                onChange={(_, val) => val && setForm({ ...form, status: val })}
+                                                size="small"
+                                                sx={{
+                                                    display: 'flex',
+                                                    flexWrap: 'wrap',
+                                                    gap: 1,
+                                                    '& .MuiToggleButtonGroup-grouped': {
+                                                        border: '1px solid #ccc !important',
+                                                        borderRadius: '4px !important',
+                                                        px: 2,
+                                                        bgcolor: '#F5F5F5',
+                                                        color: '#777',
+                                                        '&.Mui-selected': {
+                                                            bgcolor: '#1976D2',
+                                                            color: '#fff',
+                                                            '&:hover': { bgcolor: '#1565C0' }
+                                                        }
+                                                    }
+                                                }}
+                                            >
+                                                <ToggleButton value="idle">{t('Idle (on production line)')}</ToggleButton>
+                                                <ToggleButton value="in-use">{t('In Use')}</ToggleButton>
+                                                <ToggleButton value="under_maintenance">{t('Under Maintenance')}</ToggleButton>
+                                                <ToggleButton value="repaired">{t('Being Repaired')}</ToggleButton>
+                                            </ToggleButtonGroup>
+                                        </Grid>
+
+                                        {/* Actions */}
+                                        <Grid size={{ xs: 12 }}>
+                                            <Typography variant="subtitle2" fontWeight="bold" gutterBottom sx={{ color: '#555' }}>{t('Actions')}</Typography>
+                                            <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 2 }}>
+                                                <ToggleButtonGroup
+                                                    value={form.actions}
+                                                    exclusive
+                                                    onChange={(_, val) => setForm({ ...form, actions: val || '' })}
+                                                    size="small"
+                                                    sx={{
+                                                        gap: 1,
+                                                        '& .MuiToggleButtonGroup-grouped': {
+                                                            border: '1px solid #ccc !important',
+                                                            borderRadius: '4px !important',
+                                                            px: 2,
+                                                            bgcolor: '#F5F5F5',
+                                                            color: '#777',
+                                                            '&.Mui-selected': {
+                                                                bgcolor: '#1976D2',
+                                                                color: '#fff',
+                                                                '&:hover': { bgcolor: '#1565C0' }
+                                                            }
+                                                        }
+                                                    }}
+                                                >
+                                                    <ToggleButton value="secondary">{t('2nd Maintenance')}</ToggleButton>
+                                                    <ToggleButton value="tertiary">{t('3rd Maintenance')}</ToggleButton>
+                                                </ToggleButtonGroup>
+
+                                                <Box sx={{ ml: 'auto', display: 'flex', alignItems: 'center', gap: 1 }}>
+                                                    <Typography variant="body2" color="textSecondary">{t('Previous repair date')}</Typography>
+                                                    <TextField
+                                                        type="date"
+                                                        size="small"
+                                                        value={form.inspectionDate}
+                                                        onChange={(e) => setForm({ ...form, inspectionDate: e.target.value })}
+                                                        sx={{ width: 200 }}
+                                                    />
+                                                </Box>
+                                            </Box>
+                                        </Grid>
+
+                                        {/* Task Tables */}
+                                        {form.actions === 'secondary' && (
+                                            <Grid size={{ xs: 12 }}>
+                                                <Typography variant="subtitle1" fontWeight="bold" color="primary" sx={{ mb: 1 }}>{t('2nd Maintenance Items')}</Typography>
+                                                <TableContainer component={Paper} variant="outlined">
+                                                    <Table size="small">
+                                                        <TableHead sx={{ bgcolor: '#eee' }}>
+                                                            <TableRow>
+                                                                <TableCell>{t('Item Description')}</TableCell>
+                                                                <TableCell align="center" sx={{ padding: 0, fontSize: '8px' }}>{t('Maintenance')}</TableCell>
+                                                                <TableCell align="center" sx={{ padding: 0, fontSize: '8px' }}>{t('Repair / Replace')}</TableCell>
+                                                            </TableRow>
+                                                        </TableHead>
+                                                        <TableBody>
+                                                            {secondaryTasks.map((task, idx) => (
+                                                                <TableRow key={idx}>
+                                                                    <TableCell>
+                                                                        <Box sx={{ display: 'flex', gap: 1 }}>
+                                                                            <Typography variant="body2" sx={{ fontWeight: 500, minWidth: '1.5em' }}>{idx + 1}.</Typography>
+                                                                            <Box sx={{ display: 'flex', flexDirection: 'column' }}>
+                                                                                <Typography variant="body2" sx={{ fontWeight: 500 }}>{task.vi}</Typography>
+                                                                                <Typography variant="body2">{task.cn}</Typography>
+                                                                                <Typography variant="body2" color="textSecondary" sx={{ fontSize: '0.9rem' }}>{task.en}</Typography>
+                                                                            </Box>
+                                                                        </Box>
+                                                                    </TableCell>
+                                                                    <TableCell align="center">
+                                                                        <Box sx={{ display: 'flex', justifyContent: 'center' }}>
+                                                                            <Button size="small" variant={task.state === 'maintenance' ? 'contained' : 'outlined'} color="success" onClick={() => setTaskStatus('secondary', idx, 'maintenance')} sx={{ minWidth: 40, p: 0.5 }}><Check size={18} strokeWidth={2.8} /></Button>
+                                                                        </Box>
+                                                                    </TableCell>
+                                                                    <TableCell align="center">
+                                                                        <Box sx={{ display: 'flex', justifyContent: 'center' }}>
+                                                                            <Button size="small" variant={task.state === 'repair' ? 'contained' : 'outlined'} color="error" onClick={() => setTaskStatus('secondary', idx, 'repair')} sx={{ minWidth: 40, p: 0.5 }}><Wrench size={18} strokeWidth={2.8} /></Button>
+                                                                        </Box>
+                                                                    </TableCell>
+                                                                </TableRow>
+                                                            ))}
+                                                            <TableRow>
+                                                                <TableCell colSpan={2}>
+                                                                    {adding.secondary ? (
+                                                                        <Box sx={{ display: 'flex', gap: 1 }}>
+                                                                            <TextField size="small" fullWidth value={newItem.secondary} onChange={(e) => setNewItem({ ...newItem, secondary: e.target.value })} autoFocus />
+                                                                            <Button variant="contained" onClick={() => saveCustomTask('secondary')}>{t('Confirm')}</Button>
+                                                                            <Button onClick={() => setAdding({ ...adding, secondary: false })}>{t('Cancel')}</Button>
+                                                                        </Box>
+                                                                    ) : (
+                                                                        <Button startIcon={<PlusCircle size={18} />} onClick={() => setAdding({ ...adding, secondary: true })}>{t('Add task')}</Button>
+                                                                    )}
+                                                                </TableCell>
+                                                            </TableRow>
+                                                        </TableBody>
+                                                    </Table>
+                                                </TableContainer>
+                                            </Grid>
+                                        )}
+
+                                        {form.actions === 'tertiary' && (
+                                            <Grid size={{ xs: 12 }}>
+                                                <Typography variant="subtitle1" fontWeight="bold" color="primary" sx={{ mb: 1 }}>{t('3rd Maintenance Items')}</Typography>
+                                                <TableContainer component={Paper} variant="outlined">
+                                                    <Table size="small">
+                                                        <TableHead sx={{ bgcolor: '#eee' }}>
+                                                            <TableRow>
+                                                                <TableCell>{t('Item Description')}</TableCell>
+                                                                <TableCell align="center" sx={{ padding: 0, fontSize: '8px' }}>{t('Maintenance')}</TableCell>
+                                                                <TableCell align="center" sx={{ padding: 0, fontSize: '8px' }}>{t('Repair / Replace')}</TableCell>
+                                                            </TableRow>
+                                                        </TableHead>
+                                                        <TableBody>
+                                                            {tertiaryTasks.map((task, idx) => (
+                                                                <TableRow key={idx}>
+                                                                    <TableCell>
+                                                                        <Box sx={{ display: 'flex', gap: 1 }}>
+                                                                            <Typography variant="body2" sx={{ fontWeight: 500, minWidth: '1.5em' }}>{idx + 1}.</Typography>
+                                                                            <Box sx={{ display: 'flex', flexDirection: 'column' }}>
+                                                                                <Typography variant="body2" sx={{ fontWeight: 500 }}>{task.vi}</Typography>
+                                                                                <Typography variant="body2">{task.cn}</Typography>
+                                                                                <Typography variant="body2" color="textSecondary" sx={{ fontSize: '0.9rem' }}>{task.en}</Typography>
+                                                                            </Box>
+                                                                        </Box>
+                                                                    </TableCell>
+                                                                    <TableCell align="center">
+                                                                        <Box sx={{ display: 'flex', justifyContent: 'center' }}>
+                                                                            <Button size="small" variant={task.state === 'maintenance' ? 'contained' : 'outlined'} color="success" onClick={() => setTaskStatus('tertiary', idx, 'maintenance')} sx={{ minWidth: 40, p: 0.5 }}><Check size={18} strokeWidth={2.8} /></Button>
+                                                                        </Box>
+                                                                    </TableCell>
+                                                                    <TableCell align="center">
+                                                                        <Box sx={{ display: 'flex', justifyContent: 'center' }}>
+                                                                            <Button size="small" variant={task.state === 'repair' ? 'contained' : 'outlined'} color="error" onClick={() => setTaskStatus('tertiary', idx, 'repair')} sx={{ minWidth: 40, p: 0.5 }}><Wrench size={18} strokeWidth={2.8} /></Button>
+                                                                        </Box>
+                                                                    </TableCell>
+                                                                </TableRow>
+                                                            ))}
+                                                            <TableRow>
+                                                                <TableCell colSpan={3}>
+                                                                    {adding.tertiary ? (
+                                                                        <Box sx={{ display: 'flex', gap: 1 }}>
+                                                                            <TextField size="small" fullWidth value={newItem.tertiary} onChange={(e) => setNewItem({ ...newItem, tertiary: e.target.value })} autoFocus />
+                                                                            <Button variant="contained" onClick={() => saveCustomTask('tertiary')}>{t('Confirm')}</Button>
+                                                                            <Button onClick={() => setAdding({ ...adding, tertiary: false })}>{t('Cancel')}</Button>
+                                                                        </Box>
+                                                                    ) : (
+                                                                        <Button startIcon={<PlusCircle size={18} />} onClick={() => setAdding({ ...adding, tertiary: true })}>{t('Add task')}</Button>
+                                                                    )}
+                                                                </TableCell>
+                                                            </TableRow>
+                                                        </TableBody>
+                                                    </Table>
+                                                </TableContainer>
+                                            </Grid>
+                                        )}
+
+                                        {/* Footer */}
+                                        <Grid size={{ xs: 12 }} sx={{ display: 'flex', justifyContent: 'space-between', mt: 0 }}>
+                                            <Button
+                                                variant="contained"
+                                                sx={{ bgcolor: '#FF9800', '&:hover': { bgcolor: '#F57C00' }, px: 4 }}
+                                                onClick={resetToTop}
+                                            >
+                                                {t('Back')}
+                                            </Button>
+                                            <Button
+                                                variant="contained"
+                                                sx={{ bgcolor: '#1976D2', px: 4 }}
+                                                onClick={onSave}
+                                                disabled={isSaving}
+                                            >
+                                                {isSaving ? <CircularProgress size={24} color="inherit" /> : t('Save')}
+                                            </Button>
+                                        </Grid>
                                     </Grid>
-                                )}
-
-                                {form.actions === 'tertiary' && (
-                                    <Grid size={{ xs: 12 }}>
-                                        <Typography variant="subtitle1" fontWeight="bold" color="primary" sx={{ mb: 1 }}>{t('3rd Maintenance Items')}</Typography>
-                                        <TableContainer component={Paper} variant="outlined">
-                                            <Table size="small">
-                                                <TableHead sx={{ bgcolor: '#eee' }}>
-                                                    <TableRow>
-                                                        <TableCell>{t('Item Description')}</TableCell>
-                                                        <TableCell align="center" sx={{ width: 250 }}>{t('Status Maintenance')}</TableCell>
-                                                    </TableRow>
-                                                </TableHead>
-                                                <TableBody>
-                                                    {tertiaryTasks.map((task, idx) => (
-                                                        <TableRow key={idx}>
-                                                            <TableCell>{getLocalizedText(task)}</TableCell>
-                                                            <TableCell align="center">
-                                                                <Box sx={{ display: 'flex', justifyContent: 'center', gap: 1 }}>
-                                                                    <Button size="small" variant={task.state === 'maintenance' ? 'contained' : 'outlined'} color="success" onClick={() => setTaskStatus('tertiary', idx, 'maintenance')}>{t('Normal')}</Button>
-                                                                    <Button size="small" variant={task.state === 'repair' ? 'contained' : 'outlined'} color="error" onClick={() => setTaskStatus('tertiary', idx, 'repair')}>{t('Repair')}</Button>
-                                                                </Box>
-                                                            </TableCell>
-                                                        </TableRow>
-                                                    ))}
-                                                    <TableRow>
-                                                        <TableCell colSpan={2}>
-                                                            {adding.tertiary ? (
-                                                                <Box sx={{ display: 'flex', gap: 1 }}>
-                                                                    <TextField size="small" fullWidth value={newItem.tertiary} onChange={(e) => setNewItem({ ...newItem, tertiary: e.target.value })} autoFocus />
-                                                                    <Button variant="contained" onClick={() => saveCustomTask('tertiary')}>{t('Add')}</Button>
-                                                                    <Button onClick={() => setAdding({ ...adding, tertiary: false })}>{t('Cancel')}</Button>
-                                                                </Box>
-                                                            ) : (
-                                                                <Button startIcon={<PlusCircle size={18} />} onClick={() => setAdding({ ...adding, tertiary: true })}>{t('Add task')}</Button>
-                                                            )}
-                                                        </TableCell>
-                                                    </TableRow>
-                                                </TableBody>
-                                            </Table>
-                                        </TableContainer>
-                                    </Grid>
-                                )}
-
-                                {/* Note */}
-                                <Grid size={{ xs: 12 }}>
-                                    <Box sx={{ display: 'flex', alignItems: 'center', mb: 1 }}>
-                                        <Typography variant="subtitle2" fontWeight="bold" sx={{ color: '#555' }}>{t('Note')}</Typography>
-                                        <IconButton color={isRecording ? 'error' : 'default'} onClick={toggleSTT} sx={{ ml: 1 }} size="small"><Mic size={18} /></IconButton>
-                                    </Box>
-                                    <TextField fullWidth multiline rows={4} placeholder={t('Please describe the maintenance details')} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
-                                </Grid>
-
-                                {/* Footer */}
-                                <Grid size={{ xs: 12 }} sx={{ display: 'flex', justifyContent: 'space-between', mt: 3 }}>
-                                    <Button
-                                        variant="contained"
-                                        sx={{ bgcolor: '#FF9800', '&:hover': { bgcolor: '#F57C00' }, px: 4 }}
-                                        onClick={resetToTop}
-                                    >
-                                        {t('BACK')}
-                                    </Button>
-                                    <Button
-                                        variant="contained"
-                                        sx={{ bgcolor: '#1976D2', px: 4 }}
-                                        onClick={onSave}
-                                        disabled={isSaving}
-                                    >
-                                        {isSaving ? <CircularProgress size={24} color="inherit" /> : t('SAVE')}
-                                    </Button>
-                                </Grid>
-                            </Grid>
-                        </Box>
-                    </Card>
+                                </Box>
+                            </Card>
+                        </Grid>
+                    </Grid>
                 )}
             </Box>
 

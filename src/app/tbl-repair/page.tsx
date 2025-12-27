@@ -2,34 +2,11 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import {
-    Box,
-    Card,
-    Typography,
-    TextField,
-    Button,
-    Table,
-    TableBody,
-    TableCell,
-    TableContainer,
-    TableHead,
-    TableRow,
-    Paper,
-    IconButton,
-    Chip,
-    Dialog,
-    DialogTitle,
-    DialogContent,
-    DialogActions,
-    CircularProgress,
-    Tooltip,
+    Box, Card, Typography, TextField, Button, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TableSortLabel, Paper, IconButton, Chip, TablePagination, Divider, Dialog, DialogTitle, DialogContent, DialogActions, CircularProgress, Tooltip,
 } from '@mui/material';
+import { visuallyHidden } from '@mui/utils';
 import {
-    RefreshCw,
-    Search,
-    Pencil,
-    Trash2,
-    Info,
-    ExternalLink,
+    RefreshCw, Search, Pencil, Trash2, Info, Eye,
 } from 'lucide-react';
 import { useTranslations, useLocale } from 'next-intl';
 import { useRouter } from '@/navigation';
@@ -46,6 +23,7 @@ interface RepairRow {
     last_maintenance_date: string | null;
     submitter: string;
     cancel: any;
+    accepted: string | null;
     [key: string]: any;
 }
 
@@ -58,7 +36,98 @@ interface GroupedRepair {
     submitter: string;
     tasksCount: number;
     cancel: boolean;
+    accepted: string | null;
     _firstRow: RepairRow;
+}
+
+type Order = 'asc' | 'desc';
+
+interface HeadCell {
+    id: keyof GroupedRepair;
+    label: string;
+    numeric: boolean;
+    sortable?: boolean;
+    align?: 'left' | 'center' | 'right';
+}
+
+const headCells = (t: any): HeadCell[] => [
+    { id: 'date', numeric: false, label: t('Date'), sortable: true, align: 'center' },
+    { id: 'storage_dept', numeric: false, label: t('Storage Dept'), sortable: true, align: 'left' },
+    { id: 'storage_area', numeric: false, label: t('Storage Area'), sortable: true, align: 'center' },
+    { id: 'asset_name', numeric: false, label: t('Equipment Name'), sortable: true, align: 'left' },
+    { id: 'tasksCount', numeric: true, label: t('Fixing tasks'), sortable: true, align: 'center' },
+    { id: 'cancel', numeric: false, label: t('Status'), sortable: true, align: 'center' },
+    { id: 'accepted', numeric: false, label: t('Accepted'), sortable: true, align: 'center' },
+    { id: 'submitter', numeric: false, label: t('Submitter'), sortable: true, align: 'center' },
+];
+
+interface EnhancedTableProps {
+    onRequestSort: (event: React.MouseEvent<unknown>, property: keyof GroupedRepair) => void;
+    order: Order;
+    orderBy: string;
+    t: any;
+}
+
+function EnhancedTableHead(props: EnhancedTableProps) {
+    const { order, orderBy, onRequestSort, t } = props;
+    const createSortHandler = (property: keyof GroupedRepair) => (event: React.MouseEvent<unknown>) => {
+        onRequestSort(event, property);
+    };
+
+    return (
+        <TableHead>
+            <TableRow>
+                <TableCell align="center" width={60}>#</TableCell>
+                <TableCell align="center" width={100}>{t('Actions')}</TableCell>
+                {headCells(t).map((headCell) => (
+                    <TableCell
+                        key={headCell.id}
+                        align={headCell.align || (headCell.numeric ? 'right' : 'left')}
+                        sortDirection={orderBy === headCell.id ? order : false}
+
+                    >
+                        {headCell.sortable ? (
+                            <TableSortLabel
+                                active={orderBy === headCell.id}
+                                direction={orderBy === headCell.id ? order : 'asc'}
+                                onClick={createSortHandler(headCell.id)}
+                            >
+                                {headCell.label}
+                                {orderBy === headCell.id ? (
+                                    <Box component="span" sx={visuallyHidden}>
+                                        {order === 'desc' ? 'sorted descending' : 'sorted ascending'}
+                                    </Box>
+                                ) : null}
+                            </TableSortLabel>
+                        ) : (
+                            headCell.label
+                        )}
+                    </TableCell>
+                ))}
+            </TableRow>
+        </TableHead>
+    );
+}
+
+function descendingComparator<T>(a: T, b: T, orderBy: keyof T) {
+    let valA = a[orderBy];
+    let valB = b[orderBy];
+
+    if (valB < valA) return -1;
+    if (valB > valA) return 1;
+    return 0;
+}
+
+function getComparator<Key extends keyof any>(
+    order: Order,
+    orderBy: Key,
+): (
+    a: { [key in Key]: any },
+    b: { [key in Key]: any },
+) => number {
+    return order === 'desc'
+        ? (a, b) => descendingComparator(a, b, orderBy)
+        : (a, b) => -descendingComparator(a, b, orderBy);
 }
 
 export default function TblRepairPage() {
@@ -75,6 +144,12 @@ export default function TblRepairPage() {
     const [dialogCancelItem, setDialogCancelItem] = useState(false);
     const [infoCancelDialog, setInfoCancelDialog] = useState(false);
     const [cancelInfo, setCancelInfo] = useState<any>(null);
+
+    const [page, setPage] = useState(0);
+    const [rowsPerPage, setRowsPerPage] = useState(10);
+    const [order, setOrder] = useState<Order>('desc');
+    const [orderBy, setOrderBy] = useState<keyof GroupedRepair>('date');
+    const [dense, setDense] = useState(true);
 
     const getRepairData = async () => {
         try {
@@ -95,6 +170,7 @@ export default function TblRepairPage() {
                     return row;
                 });
                 setRaw(processedRaw);
+                setPage(0);
             } else {
                 setRaw([]);
             }
@@ -135,6 +211,7 @@ export default function TblRepairPage() {
                     submitter: r.submitter || '-',
                     tasksCount: 0,
                     cancel: isCancelled,
+                    accepted: r.accepted || null,
                     _firstRow: r,
                 });
             }
@@ -219,18 +296,36 @@ export default function TblRepairPage() {
         }
     };
 
+    const handleRequestSort = (
+        event: React.MouseEvent<unknown>,
+        property: keyof GroupedRepair,
+    ) => {
+        const isAsc = orderBy === property && order === 'asc';
+        setOrder(isAsc ? 'desc' : 'asc');
+        setOrderBy(property);
+    };
+
+    const visibleRows = useMemo(
+        () =>
+            [...grouped]
+                .sort(getComparator(order, orderBy))
+                .slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage),
+        [grouped, order, orderBy, page, rowsPerPage],
+    );
+
     return (
         <PageLayout>
-            <Box sx={{ p: 3 }}>
-                <Card>
+            <Box sx={{ p: 1 }}>
+                <Card sx={{ display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
                     <Box sx={{
-                        p: 2,
+                        p: 0.5,
                         bgcolor: 'primary.main',
                         color: 'white',
                         display: 'flex',
                         alignItems: 'center',
                         flexWrap: 'wrap',
-                        gap: 2
+                        gap: 2,
+                        px: 2
                     }}>
                         <Typography variant="h6" sx={{ flexGrow: 1 }}>
                             {t('Pending Repair Items')}
@@ -240,15 +335,20 @@ export default function TblRepairPage() {
                             size="small"
                             placeholder={t('Search')}
                             value={search}
-                            onChange={(e) => setSearch(e.target.value)}
-                            onKeyPress={(e) => e.key === 'Enter' && getRepairData()}
+                            onChange={(e) => {
+                                const val = e.target.value;
+                                setSearch(val);
+                                getRepairData();
+                            }}
                             sx={{
                                 bgcolor: 'white',
                                 borderRadius: 1,
                                 width: { xs: '100%', sm: 280 }
                             }}
                             InputProps={{
-                                startAdornment: <Search size={18} style={{ marginRight: 8, color: '#666' }} />,
+                                startAdornment: (
+                                    <Search size={18} style={{ marginRight: 8, color: '#666' }} />
+                                ),
                             }}
                         />
 
@@ -264,32 +364,25 @@ export default function TblRepairPage() {
                         </Button>
                     </Box>
 
-                    <TableContainer component={Paper} sx={{ maxHeight: '70vh' }}>
-                        <Table stickyHeader size="small">
-                            <TableHead>
-                                <TableRow>
-                                    <TableCell align="center" width={60}>#</TableCell>
-                                    <TableCell align="center" width={100}>{t('Actions')}</TableCell>
-                                    <TableCell align="center">{t('Date')}</TableCell>
-                                    <TableCell>{t('Storage Dept')}</TableCell>
-                                    <TableCell align="center">{t('Storage Area')}</TableCell>
-                                    <TableCell>{t('Equipment Name')}</TableCell>
-                                    <TableCell align="center">{t('Fixing tasks')}</TableCell>
-                                    <TableCell align="center">{t('Status')}</TableCell>
-                                    <TableCell align="center">{t('Accepted')}</TableCell>
-                                    <TableCell align="center">{t('Submitter')}</TableCell>
-                                </TableRow>
-                            </TableHead>
+                    <TableContainer component={Paper} sx={{ maxHeight: '75vh', maxWidth: '100%', overflowX: 'auto' }}>
+                        <Table stickyHeader size={dense ? 'small' : 'medium'}>
+                            <EnhancedTableHead
+                                order={order}
+                                orderBy={orderBy as string}
+                                onRequestSort={handleRequestSort}
+                                t={t}
+                            />
                             <TableBody>
-                                {grouped.map((item, index) => (
+                                {visibleRows.map((item, index) => (
                                     <TableRow
                                         key={`${item.asset_code}-${item.cancel}`}
+                                        hover
                                         sx={{
-                                            bgcolor: item.cancel ? '#f5f5f5' : 'inherit',
+                                            bgcolor: item.cancel ? '#bebebe' : 'inherit',
                                             fontStyle: item.cancel ? 'italic' : 'normal'
                                         }}
                                     >
-                                        <TableCell align="center">{index + 1}</TableCell>
+                                        <TableCell align="center">{page * rowsPerPage + index + 1}</TableCell>
                                         <TableCell align="center">
                                             <Tooltip title={item.cancel ? t('View') : t('Edit / Fill')}>
                                                 <IconButton
@@ -297,21 +390,20 @@ export default function TblRepairPage() {
                                                     color="primary"
                                                     onClick={() => goToRepair(item)}
                                                 >
-                                                    {item.cancel ? <ExternalLink size={18} /> : <Pencil size={18} />}
+                                                    {item.cancel ? <Eye size={18} /> : <Pencil size={18} />}
                                                 </IconButton>
                                             </Tooltip>
-                                            {!item.cancel && (
-                                                <Tooltip title={t('Cancel')}>
-                                                    <IconButton
-                                                        size="small"
-                                                        color="error"
-                                                        onClick={() => openDialogCancel(item)}
-                                                        sx={{ ml: 1 }}
-                                                    >
-                                                        <Trash2 size={18} />
-                                                    </IconButton>
-                                                </Tooltip>
-                                            )}
+                                            <Tooltip title={t('Cancel')}>
+                                                <IconButton
+                                                    size="small"
+                                                    color="error"
+                                                    disabled={item.cancel}
+                                                    onClick={() => openDialogCancel(item)}
+                                                    sx={{ ml: 1 }}
+                                                >
+                                                    <Trash2 size={18} />
+                                                </IconButton>
+                                            </Tooltip>
                                         </TableCell>
                                         <TableCell align="center">{formatDate(item.date)}</TableCell>
                                         <TableCell>{item.storage_dept}</TableCell>
@@ -336,11 +428,11 @@ export default function TblRepairPage() {
                                                 </Box>
                                             ) : '-'}
                                         </TableCell>
-                                        <TableCell align="center">{item._firstRow.accepted || '-'}</TableCell>
+                                        <TableCell align="center">{item.accepted || '-'}</TableCell>
                                         <TableCell align="center">{item.submitter}</TableCell>
                                     </TableRow>
                                 ))}
-                                {grouped.length === 0 && !isReloading && (
+                                {visibleRows.length === 0 && !isReloading && (
                                     <TableRow>
                                         <TableCell colSpan={10} align="center" sx={{ py: 3 }}>
                                             {t('No data found')}
@@ -350,6 +442,19 @@ export default function TblRepairPage() {
                             </TableBody>
                         </Table>
                     </TableContainer>
+                    <Divider />
+                    <TablePagination
+                        rowsPerPageOptions={[5, 10, 25, 50, 100]}
+                        component="div"
+                        count={grouped.length}
+                        rowsPerPage={rowsPerPage}
+                        page={page}
+                        onPageChange={(_, newPage) => setPage(newPage)}
+                        onRowsPerPageChange={(e) => {
+                            setRowsPerPage(parseInt(e.target.value, 10));
+                            setPage(0);
+                        }}
+                    />
                 </Card>
             </Box>
 
@@ -374,7 +479,7 @@ export default function TblRepairPage() {
                         {t('Delete')}
                     </Button>
                 </DialogActions>
-            </Dialog>
+            </Dialog >
 
             {/* Cancel Info Dialog */}
             <Dialog open={infoCancelDialog} onClose={() => setInfoCancelDialog(false)} maxWidth="xs">

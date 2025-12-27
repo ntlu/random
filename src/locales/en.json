@@ -1,4 +1,8 @@
 {
+    "2nd level maintenance": "2nd level maintenance",
+    "3rd level maintenance": "3rd level maintenance",
+    "Equipment name": "Equipment name",
+    "Task": "Task",
     "Storage Dept": "Storage Dept.",
     "Repair Registration": "Repair Registration",
     "Fixing Type": "Fixing Type",
@@ -133,6 +137,5 @@
     "Replaceable": "Replaceable",
     "Last Repair Date": "Last Repair Date",
     "Remarks": "Remarks",
-    
     "Add Part": "Add Part"
 }

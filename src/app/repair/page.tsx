@@ -152,12 +152,17 @@ export default function RepairPage() {
                         assetName: item.asset_name || { vi: item.name_s, en: item.name_e, cn: item.name_t },
                         storageDept: item.storage_dept || item.belong_dept || '',
                         storageArea: item.storage_area || item.area_code || '',
+                        cancel: item.cancel || null,
                     }));
+
                     setShowForm(true);
 
                     // If we have detailed repair data (from review)
                     if (item.id) {
                         getDataRepairByCode(item.asset_code);
+                    } else if (Array.isArray(item._rows)) {
+                        // For grouped deleted data
+                        applyRepairResponse(item._rows);
                     }
                 }
             }
@@ -183,19 +188,20 @@ export default function RepairPage() {
             ...prev,
             assetCode: head.asset_code || prev.assetCode,
             assetNumber: head.asset_number || prev.assetNumber,
-            assetName: head.asset_name || prev.assetName,
+            assetName: safeParse(head.asset_name) || prev.assetName,
             storageDept: head.storage_dept || prev.storageDept,
             storageArea: head.storage_area || prev.storageArea,
             fixingType: head.fixing_type === 'replace_parts' ? 'Replace parts' : 'Normal fixing',
             lastMaintenance: head.fixing_type === 'normal_fixing' ? head.last_maintenance_date || '' : '',
             needReplace: head.fixing_type === 'normal_fixing' ? head.need_replace === 'true' || head.need_replace === true : false,
             note: head.fixing_type === 'normal_fixing' ? head.note || '' : '',
+            cancel: head.cancel || null,
         }));
 
         if (head.fixing_type === 'replace_parts') {
             setParts(rows.map(r => ({
                 partNo: r.part_no || '',
-                partName: typeof r.part_name === 'string' ? JSON.parse(r.part_name || '{}') : r.part_name,
+                partName: safeParse(r.part_name),
                 partType: r.part_type || 'consumable',
                 reason: r.reason_replace || null,
                 qty: String(r.qty_replace || '01').padStart(2, '0'),
@@ -463,293 +469,395 @@ export default function RepairPage() {
         setSnackbar({ show: true, msg, severity });
     };
 
+    const safeParse = (str: any) => {
+        if (typeof str !== 'string') return str;
+        try {
+            return JSON.parse(str);
+        } catch (e) {
+            return str;
+        }
+    };
+
     const getLocalizedText = (input: any) => {
         if (!input) return '';
-        if (typeof input === 'string') return input;
-        return input[locale] || input.en || '';
+        const parsed = safeParse(input);
+        if (typeof parsed === 'string') return parsed;
+        return parsed[locale] || parsed.en || '';
     };
 
     return (
         <PageLayout>
-            <Box sx={{ p: { xs: 2, md: 4 } }}>
+            <Box sx={{ p: { xs: 2, md: 3 }, bgcolor: '#f4f7f9', minHeight: '90vh' }}>
                 {!showForm ? (
-                    <Box sx={{ textAlign: 'center', py: 8 }}>
-                        <Typography variant="h4" gutterBottom>{t('Repair')}</Typography>
-                        <Box sx={{ mb: 4 }}>
-                            <QrCode size={120} style={{ opacity: 0.5 }} />
+                    <Box sx={{ textAlign: 'center', py: 0 }}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', mb: 1, mr: 8 }}>
+                            <IconButton onClick={() => router.push('/dashboard')} sx={{ mr: 2 }}>
+                                <ArrowLeft strokeWidth={2.5} color="#000" />
+                            </IconButton>
+                            <Typography variant="h4" fontWeight="bold">{t('Repair')}</Typography>
                         </Box>
+
+                        <Box sx={{ mb: 2, display: 'flex', justifyContent: 'center' }}>
+                            <Box sx={{ border: '2px solid #ccc', borderRadius: '12px', p: 3, bgcolor: '#fff', boxShadow: 1 }}>
+                                <QrCode size={120} style={{ opacity: 0.3 }} />
+                            </Box>
+                        </Box>
+
                         <Button
                             variant="contained"
                             color="warning"
-                            sx={{ mb: 4, px: 4 }}
-                            onClick={() => alert('QR Scanner not implemented')}
+                            sx={{ mb: 4, px: 6, py: 1.5, borderRadius: '25px', fontWeight: 'bold' }}
+                            onClick={() => alert('Scanner not implemented')}
                         >
                             {t('Scan QR')}
                         </Button>
 
-                        <Autocomplete
-                            options={searchResults}
-                            getOptionLabel={(option) => option.asset_no}
-                            loading={searchLoading}
-                            onInputChange={(_, val) => onSearchEquipment(val)}
-                            onChange={(_, val) => handleSelectAsset(val)}
-                            renderInput={(params) => (
-                                <TextField
-                                    {...params}
-                                    label={t('Search Asset Number')}
-                                    sx={{ maxWidth: 400, mx: 'auto', mb: 4 }}
-                                />
-                            )}
-                        />
-
-                        <Box>
-                            <Button variant="contained" onClick={onConfirmAsset}>
+                        <Box sx={{ maxWidth: 500, mx: 'auto' }}>
+                            <Autocomplete
+                                options={searchResults}
+                                getOptionLabel={(option) => option.asset_no}
+                                loading={searchLoading}
+                                onInputChange={(_, val) => onSearchEquipment(val)}
+                                onChange={(_, val) => handleSelectAsset(val)}
+                                renderInput={(params) => (
+                                    <TextField
+                                        {...params}
+                                        label={t('Search Asset Number')}
+                                        variant="outlined"
+                                        fullWidth
+                                        sx={{ bgcolor: '#fff', borderRadius: 1 }}
+                                    />
+                                )}
+                            />
+                            <Button
+                                variant="contained"
+                                fullWidth
+                                sx={{ mt: 3, py: 1.5, borderRadius: 1, fontWeight: 'bold' }}
+                                onClick={onConfirmAsset}
+                            >
                                 {t('Confirm')}
                             </Button>
                         </Box>
                     </Box>
                 ) : (
-                    <Card sx={{ p: 3 }}>
-                        <Box sx={{ display: 'flex', alignItems: 'center', mb: 3 }}>
-                            <IconButton onClick={() => setShowForm(false)} sx={{ mr: 2 }}>
-                                <ArrowLeft />
-                            </IconButton>
-                            <Typography variant="h5">{t('Repair Registration')}</Typography>
-                        </Box>
+                    <Grid container justifyContent="center">
+                        <Grid size={{ xs: 12, md: 8 }}>
+                            <Card sx={{ p: 0, borderRadius: 2, boxShadow: 3, overflow: 'hidden' }}>
+                                {/* Header */}
+                                <Box sx={{ p: 2, bgcolor: '#fff', borderBottom: '1px solid #eee', display: 'flex', alignItems: 'center' }}>
+                                    <Box
+                                        sx={{ width: 40, height: 24, bgcolor: '#FF9800', borderRadius: '4px', display: 'flex', alignItems: 'center', justifyContent: 'center', mr: 2, cursor: 'pointer' }}
+                                        onClick={() => {
+                                            localStorage.removeItem('ems:selectedAsset');
+                                            router.back();
+                                        }}
+                                    >
+                                        <ArrowLeft size={16} color="#fff" strokeWidth={3} />
+                                    </Box>
+                                    <Typography variant="h6" fontWeight="bold" sx={{ color: '#444' }}>{t('Repair Registration')}</Typography>
+                                </Box>
 
-                        <Grid container spacing={3}>
-                            {/* Asset Info */}
-                            <Grid size={{ xs: 12, md: 8 }}>
-                                <Paper variant="outlined" sx={{ p: 2, bgcolor: '#fafafa' }}>
-                                    <Grid container spacing={1}>
-                                        <Grid size={{ xs: 5 }}><Typography variant="body2" color="textSecondary">{t('Asset Number')}:</Typography></Grid>
-                                        <Grid size={{ xs: 7 }}><Typography variant="body1" sx={{ fontWeight: 'bold' }}>{form.assetCode || '-'}</Typography></Grid>
-                                        <Grid size={{ xs: 5 }}><Typography variant="body2" color="textSecondary">{t('Item Number')}:</Typography></Grid>
-                                        <Grid size={{ xs: 7 }}><Typography variant="body1">{form.assetNumber || '-'}</Typography></Grid>
-                                        <Grid size={{ xs: 5 }}><Typography variant="body2" color="textSecondary">{t('Equipment Name')}:</Typography></Grid>
-                                        <Grid size={{ xs: 7 }}><Typography variant="body1">{getLocalizedText(form.assetName) || '-'}</Typography></Grid>
-                                    </Grid>
-                                </Paper>
-                            </Grid>
+                                <Box sx={{ p: 3 }}>
+                                    <Grid container spacing={3}>
+                                        {/* Asset Info */}
+                                        <Grid size={{ xs: 8, md: 8 }}>
+                                            <Paper variant="outlined" sx={{ p: 2, bgcolor: '#F8F9FA', borderRadius: 2 }}>
+                                                <Grid container spacing={1}>
+                                                    <Grid size={{ xs: 5 }}><Typography variant="body2" color="textSecondary">{t('Asset Number')}:</Typography></Grid>
+                                                    <Grid size={{ xs: 7 }}><Typography variant="body1" sx={{ fontWeight: 'bold' }}>{form.assetCode || '-'}</Typography></Grid>
+                                                    <Grid size={{ xs: 5 }}><Typography variant="body2" color="textSecondary">{t('Item Number')}:</Typography></Grid>
+                                                    <Grid size={{ xs: 7 }}><Typography variant="body1">{form.assetNumber || '-'}</Typography></Grid>
+                                                    <Grid size={{ xs: 5 }}><Typography variant="body2" color="textSecondary">{t('Equipment Name')}:</Typography></Grid>
+                                                    <Grid size={{ xs: 7 }}><Typography variant="body1">{getLocalizedText(form.assetName) || '-'}</Typography></Grid>
+                                                </Grid>
+                                            </Paper>
+                                        </Grid>
 
-                            <Grid size={{ xs: 12, md: 4 }}>
-                                <Autocomplete
-                                    options={departments}
-                                    value={form.storageDept}
-                                    onChange={(_, v) => setForm({ ...form, storageDept: v || '' })}
-                                    renderInput={(params) => <TextField {...params} label={t('Storage Department')} size="small" sx={{ mb: 2 }} />}
-                                />
-                                <Autocomplete
-                                    options={areasForSelectedDept}
-                                    value={form.storageArea}
-                                    onChange={(_, v) => setForm({ ...form, storageArea: v || '' })}
-                                    renderInput={(params) => <TextField {...params} label={t('Storage Area')} size="small" />}
-                                />
-                            </Grid>
+                                        {/* Storage */}
+                                        <Grid size={{ xs: 4, md: 4 }}>
+                                            <Autocomplete
+                                                options={departments}
+                                                value={form.storageDept}
+                                                onChange={(_, v) => setForm({ ...form, storageDept: v || '' })}
+                                                renderInput={(params) => <TextField {...params} label={t('Storage Department')} size="small" fullWidth />}
+                                            />
+                                            <Autocomplete
+                                                sx={{ mt: 2 }}
+                                                options={areasForSelectedDept}
+                                                value={form.storageArea}
+                                                onChange={(_, v) => setForm({ ...form, storageArea: v || '' })}
+                                                renderInput={(params) => <TextField {...params} label={t('Storage Area')} size="small" fullWidth />}
+                                            />
+                                        </Grid>
 
-                            <Grid size={{ xs: 12 }}>
-                                <Divider sx={{ my: 1 }} />
-                            </Grid>
+                                        <Grid size={{ xs: 12 }}><Divider sx={{ my: 0 }} /></Grid>
 
-                            <Grid size={{ xs: 12 }}>
-                                <Typography variant="subtitle2" gutterBottom>{t('Fixing Type')}</Typography>
-                                <ToggleButtonGroup
-                                    value={form.fixingType}
-                                    exclusive
-                                    onChange={(_, v) => v && setForm({ ...form, fixingType: v })}
-                                    color="primary"
-                                    size="small"
-                                >
-                                    <ToggleButton value="Normal fixing">{t('Normal fixing')}</ToggleButton>
-                                    <ToggleButton value="Replace parts">{t('Replace parts')}</ToggleButton>
-                                </ToggleButtonGroup>
-                            </Grid>
-
-                            {form.fixingType === 'Normal fixing' && (
-                                <>
-                                    <Grid size={{ xs: 12, md: 4 }}>
-                                        <TextField
-                                            fullWidth
-                                            type="date"
-                                            label={t('Previous repair date')}
-                                            InputLabelProps={{ shrink: true }}
-                                            value={form.lastMaintenance}
-                                            onChange={(e) => setForm({ ...form, lastMaintenance: e.target.value })}
-                                        />
-                                    </Grid>
-                                    <Grid size={{ xs: 12, md: 8 }} sx={{ display: 'flex', alignItems: 'center' }}>
-                                        <Typography sx={{ mr: 2 }}>{t('Replace Parts?')}</Typography>
-                                        <ToggleButtonGroup
-                                            value={form.needReplace}
-                                            exclusive
-                                            onChange={(_, v) => v !== null && setForm({ ...form, needReplace: v })}
-                                            color="primary"
-                                            size="small"
-                                        >
-                                            <ToggleButton value={true}>{t('YES')}</ToggleButton>
-                                            <ToggleButton value={false}>{t('NO')}</ToggleButton>
-                                        </ToggleButtonGroup>
-                                    </Grid>
-                                    <Grid size={{ xs: 12 }}>
-                                        <Box sx={{ display: 'flex', alignItems: 'center', mb: 1 }}>
-                                            <Typography variant="subtitle2">{t('Note')}</Typography>
-                                            <IconButton
-                                                color={isRecording && currentSink.type === 'main' ? 'error' : 'default'}
-                                                onClick={() => toggleSTT('main')}
-                                                sx={{ ml: 1 }}
+                                        {/* Fixing Type */}
+                                        <Grid size={{ xs: 12 }}>
+                                            <Typography variant="subtitle2" fontWeight="bold" gutterBottom sx={{ color: '#555' }}>{t('Fixing Type')}</Typography>
+                                            <ToggleButtonGroup
+                                                value={form.fixingType}
+                                                exclusive
+                                                onChange={(_, v) => v && setForm({ ...form, fixingType: v })}
+                                                size="small"
+                                                sx={{
+                                                    display: 'flex',
+                                                    flexWrap: 'wrap',
+                                                    gap: 1,
+                                                    '& .MuiToggleButtonGroup-grouped': {
+                                                        border: '1px solid #ccc !important',
+                                                        borderRadius: '4px !important',
+                                                        px: 2,
+                                                        bgcolor: '#F5F5F5',
+                                                        color: '#777',
+                                                        '&.Mui-selected': {
+                                                            bgcolor: '#1976D2',
+                                                            color: '#fff',
+                                                            '&:hover': { bgcolor: '#1565C0' }
+                                                        }
+                                                    }
+                                                }}
                                             >
-                                                <Mic />
-                                            </IconButton>
-                                        </Box>
-                                        <TextField
-                                            fullWidth
-                                            multiline
-                                            rows={4}
-                                            placeholder={t('Please describe the repair details')}
-                                            value={form.note}
-                                            onChange={(e) => setForm({ ...form, note: e.target.value })}
-                                        />
-                                    </Grid>
-                                </>
-                            )}
+                                                <ToggleButton value="Normal fixing">{t('Normal fixing')}</ToggleButton>
+                                                <ToggleButton value="Replace parts">{t('Replace parts')}</ToggleButton>
+                                            </ToggleButtonGroup>
+                                        </Grid>
 
-                            {form.fixingType === 'Replace parts' && (
-                                <Grid size={{ xs: 12 }}>
-                                    {parts.map((p, idx) => (
-                                        <Paper key={idx} variant="outlined" sx={{ p: 2, mb: 3, position: 'relative' }}>
-                                            {parts.length > 1 && (
-                                                <IconButton
-                                                    size="small"
-                                                    color="error"
-                                                    sx={{ position: 'absolute', top: 8, right: 8 }}
-                                                    onClick={() => removePart(idx)}
-                                                >
-                                                    <Trash2 size={18} />
-                                                </IconButton>
-                                            )}
-                                            <Grid container spacing={2}>
-                                                <Grid size={{ xs: 12, md: 6 }}>
-                                                    <Autocomplete
-                                                        options={p.searchItemsPart}
-                                                        getOptionLabel={(option) => option.ITEM_NO || option.partNo || ''}
-                                                        loading={p.searchLoading}
-                                                        onInputChange={(_, val) => onSearchPart(idx, val)}
-                                                        onChange={(_, val) => handleSelectPart(idx, val)}
-                                                        renderInput={(params) => (
-                                                            <TextField {...params} label={t('Part No')} size="small" />
-                                                        )}
-                                                    />
-                                                </Grid>
-                                                <Grid size={{ xs: 12, md: 6 }}>
-                                                    <TextField
-                                                        fullWidth
-                                                        label={t('Part Name')}
-                                                        value={getLocalizedText(p.partName)}
-                                                        InputProps={{ readOnly: true }}
-                                                        size="small"
-                                                    />
-                                                </Grid>
-                                                <Grid size={{ xs: 12, md: 6 }}>
-                                                    <Typography variant="caption">{t('Part Type')}</Typography>
-                                                    <Box sx={{ display: 'flex', gap: 1 }}>
-                                                        <Button size="small" variant={p.partType === 'consumable' ? 'contained' : 'outlined'} onClick={() => updatePart(idx, 'partType', 'consumable')}>{t('Consumable')}</Button>
-                                                        <Button size="small" variant={p.partType === 'replaceable' ? 'contained' : 'outlined'} onClick={() => updatePart(idx, 'partType', 'replaceable')}>{t('Important components')}</Button>
-                                                        <Button size="small" variant={p.partType === 'both' ? 'contained' : 'outlined'} onClick={() => updatePart(idx, 'partType', 'both')}>{t('Both')}</Button>
-                                                    </Box>
-                                                </Grid>
-                                                <Grid size={{ xs: 12, md: 6 }}>
-                                                    <TextField
-                                                        fullWidth
-                                                        type="number"
-                                                        label={t('Quantity')}
-                                                        value={p.qty}
-                                                        onChange={(e) => updatePart(idx, 'qty', e.target.value)}
-                                                        size="small"
-                                                    />
-                                                </Grid>
-                                                <Grid size={{ xs: 12, md: 6 }} sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-                                                    <Typography variant="body2">{t('Reason')}:</Typography>
-                                                    <Button size="small" variant={p.reason === 'damage' ? 'contained' : 'outlined'} onClick={() => updatePart(idx, 'reason', 'damage')}>{t('Damage')}</Button>
-                                                    <Button size="small" variant={p.reason === 'aging' ? 'contained' : 'outlined'} onClick={() => updatePart(idx, 'reason', 'aging')}>{t('Aging')}</Button>
-                                                </Grid>
-                                                <Grid size={{ xs: 12, md: 6 }}>
+                                        {form.fixingType === 'Normal fixing' && (
+                                            <>
+                                                <Grid size={{ xs: 12, md: 4 }}>
                                                     <TextField
                                                         fullWidth
                                                         type="date"
                                                         label={t('Previous repair date')}
                                                         InputLabelProps={{ shrink: true }}
-                                                        value={p.lastMaintenance}
-                                                        onChange={(e) => updatePart(idx, 'lastMaintenance', e.target.value)}
+                                                        value={form.lastMaintenance}
+                                                        onChange={(e) => setForm({ ...form, lastMaintenance: e.target.value })}
                                                         size="small"
                                                     />
                                                 </Grid>
-                                                <Grid size={{ xs: 12, md: 6 }}>
-                                                    <Box sx={{ p: 2, border: '1px dashed #ccc', borderRadius: 1, textAlign: 'center' }}>
-                                                        {p.previewUrl ? (
-                                                            <Box sx={{ position: 'relative', display: 'inline-block' }}>
-                                                                <img src={p.previewUrl} style={{ maxHeight: 100 }} />
-                                                                <IconButton
-                                                                    size="small"
-                                                                    sx={{ position: 'absolute', top: -10, right: -10, bgcolor: 'error.main', color: 'white', '&:hover': { bgcolor: 'error.dark' } }}
-                                                                    onClick={() => { updatePart(idx, 'file', null); updatePart(idx, 'previewUrl', ''); }}
-                                                                >
-                                                                    <X size={14} />
-                                                                </IconButton>
-                                                            </Box>
-                                                        ) : (
-                                                            <Box sx={{ color: 'text.secondary', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                                                                <Camera size={24} />
-                                                                <Typography variant="caption">{t('Upload or Take Photo')}</Typography>
-                                                                <Box sx={{ mt: 1, display: 'flex', gap: 1 }}>
-                                                                    <Button size="small" startIcon={<Upload size={14} />} onClick={() => (document.getElementById(`upload-${idx}`) as any)?.click()}>{t('Upload')}</Button>
-                                                                    <Button size="small" startIcon={<Camera size={14} />} onClick={() => (document.getElementById(`camera-${idx}`) as any)?.click()}>{t('Take Photo')}</Button>
-                                                                </Box>
-                                                            </Box>
-                                                        )}
-                                                        <input id={`upload-${idx}`} type="file" hidden accept="image/*" onChange={(e) => handlePhotoCapture(e, idx)} />
-                                                        <input id={`camera-${idx}`} type="file" hidden accept="image/*" capture="environment" onChange={(e) => handlePhotoCapture(e, idx)} />
-                                                    </Box>
+                                                <Grid size={{ xs: 12, md: 8 }} sx={{ display: 'flex', alignItems: 'center' }}>
+                                                    <Typography variant="body2" sx={{ mr: 2, color: '#555', fontWeight: 500 }}>{t('Replace Parts?')}</Typography>
+                                                    <ToggleButtonGroup
+                                                        value={form.needReplace}
+                                                        exclusive
+                                                        onChange={(_, v) => v !== null && setForm({ ...form, needReplace: v })}
+                                                        size="small"
+                                                        sx={{
+                                                            gap: 1,
+                                                            '& .MuiToggleButtonGroup-grouped': {
+                                                                border: '1px solid #ccc !important',
+                                                                borderRadius: '4px !important',
+                                                                px: 3,
+                                                                bgcolor: '#F5F5F5',
+                                                                color: '#777',
+                                                                '&.Mui-selected': {
+                                                                    bgcolor: '#1976D2',
+                                                                    color: '#fff',
+                                                                    '&:hover': { bgcolor: '#1565C0' }
+                                                                }
+                                                            }
+                                                        }}
+                                                    >
+                                                        <ToggleButton value={true}>{t('YES')}</ToggleButton>
+                                                        <ToggleButton value={false}>{t('NO')}</ToggleButton>
+                                                    </ToggleButtonGroup>
                                                 </Grid>
-                                                <Grid size={{ xs: 12, md: 6 }}>
-                                                    <Box sx={{ display: 'flex', alignItems: 'center' }}>
-                                                        <Typography variant="caption">{t('Note')}</Typography>
+                                                <Grid size={{ xs: 12 }}>
+                                                    <Box sx={{ display: 'flex', alignItems: 'center', mb: 1 }}>
+                                                        <Typography variant="subtitle2" fontWeight="bold" sx={{ color: '#555' }}>{t('Note')}</Typography>
                                                         <IconButton
-                                                            size="small"
-                                                            color={isRecording && currentSink.type === 'part' && currentSink.index === idx ? 'error' : 'default'}
-                                                            onClick={() => toggleSTT('part', idx)}
+                                                            color={isRecording && currentSink.type === 'main' ? 'error' : 'default'}
+                                                            onClick={() => toggleSTT('main')}
+                                                            sx={{ ml: 1, p: 0.5 }}
                                                         >
-                                                            <Mic size={16} />
+                                                            <Mic size={18} />
                                                         </IconButton>
                                                     </Box>
                                                     <TextField
                                                         fullWidth
                                                         multiline
-                                                        rows={3}
-                                                        value={p.note}
-                                                        onChange={(e) => updatePart(idx, 'note', e.target.value)}
-                                                        size="small"
+                                                        rows={4}
+                                                        placeholder={t('Please describe the repair details')}
+                                                        value={form.note}
+                                                        onChange={(e) => setForm({ ...form, note: e.target.value })}
+                                                        sx={{ bgcolor: '#fff' }}
                                                     />
                                                 </Grid>
-                                            </Grid>
-                                        </Paper>
-                                    ))}
-                                    <Button startIcon={<PlusCircle />} onClick={addPart} variant="outlined">{t('Add another part item')}</Button>
-                                </Grid>
-                            )}
+                                            </>
+                                        )}
 
-                            <Grid size={{ xs: 12 }} sx={{ display: 'flex', justifyContent: 'space-between', mt: 4 }}>
-                                <Button startIcon={<ArrowLeft />} onClick={() => setShowForm(false)}>{t('Back')}</Button>
-                                <Button
-                                    variant="contained"
-                                    onClick={onSave}
-                                    disabled={isSaving}
-                                    sx={{ px: 6 }}
-                                >
-                                    {isSaving ? <CircularProgress size={24} color="inherit" /> : t('Save')}
-                                </Button>
-                            </Grid>
+                                        {form.fixingType === 'Replace parts' && (
+                                            <Grid size={{ xs: 12 }}>
+                                                {parts.map((p, idx) => (
+                                                    <Paper key={idx} variant="outlined" sx={{ p: 2, mb: 3, bgcolor: '#F8F9FA' }}>
+                                                        <Grid container spacing={2}>
+                                                            <Grid size={{ xs: 12, md: 6 }}>
+                                                                <Autocomplete
+                                                                    options={p.searchItemsPart}
+                                                                    getOptionLabel={(option) => option.ITEM_NO || option.partNo || ''}
+                                                                    loading={p.searchLoading}
+                                                                    onInputChange={(_, val) => onSearchPart(idx, val)}
+                                                                    onChange={(_, val) => handleSelectPart(idx, val)}
+                                                                    renderInput={(params) => (
+                                                                        <TextField {...params} label={t('Part No')} size="small" fullWidth />
+                                                                    )}
+                                                                />
+                                                            </Grid>
+                                                            <Grid size={{ xs: 12, md: 6 }}>
+                                                                <TextField
+                                                                    fullWidth
+                                                                    label={t('Part Name')}
+                                                                    value={getLocalizedText(p.partName)}
+                                                                    InputProps={{ readOnly: true }}
+                                                                    size="small"
+                                                                    sx={{ bgcolor: '#eee' }}
+                                                                />
+                                                            </Grid>
+                                                            <Grid size={{ xs: 12, md: 6 }}>
+                                                                <Typography variant="caption" fontWeight="bold" sx={{ color: '#666', mb: 0.5, display: 'block' }}>{t('Part Type')}</Typography>
+                                                                <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+                                                                    {[
+                                                                        { label: t('Consumable'), value: 'consumable' },
+                                                                        { label: t('Important components'), value: 'replaceable' },
+                                                                        { label: t('Both'), value: 'both' }
+                                                                    ].map((btn) => (
+                                                                        <Button
+                                                                            key={btn.value}
+                                                                            size="small"
+                                                                            variant={p.partType === btn.value ? 'contained' : 'outlined'}
+                                                                            onClick={() => updatePart(idx, 'partType', btn.value)}
+                                                                            sx={{ textTransform: 'none', borderRadius: '4px' }}
+                                                                        >
+                                                                            {btn.label}
+                                                                        </Button>
+                                                                    ))}
+                                                                </Box>
+                                                            </Grid>
+                                                            <Grid size={{ xs: 12, md: 6 }}>
+                                                                <TextField
+                                                                    fullWidth
+                                                                    type="number"
+                                                                    label={t('Quantity')}
+                                                                    value={p.qty}
+                                                                    onChange={(e) => updatePart(idx, 'qty', e.target.value)}
+                                                                    size="small"
+                                                                />
+                                                            </Grid>
+                                                            <Grid size={{ xs: 12, md: 6 }} sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                                                                <Typography variant="body2" fontWeight="bold" sx={{ color: '#666' }}>{t('Reason')}:</Typography>
+                                                                <Box sx={{ display: 'flex', gap: 1 }}>
+                                                                    <Button size="small" variant={p.reason === 'damage' ? 'contained' : 'outlined'} onClick={() => updatePart(idx, 'reason', 'damage')} sx={{ textTransform: 'none' }}>{t('Damage')}</Button>
+                                                                    <Button size="small" variant={p.reason === 'aging' ? 'contained' : 'outlined'} onClick={() => updatePart(idx, 'reason', 'aging')} sx={{ textTransform: 'none' }}>{t('Aging')}</Button>
+                                                                </Box>
+                                                            </Grid>
+                                                            <Grid size={{ xs: 12, md: 6 }}>
+                                                                <TextField
+                                                                    fullWidth
+                                                                    type="date"
+                                                                    label={t('Previous repair date')}
+                                                                    InputLabelProps={{ shrink: true }}
+                                                                    value={p.lastMaintenance}
+                                                                    onChange={(e) => updatePart(idx, 'lastMaintenance', e.target.value)}
+                                                                    size="small"
+                                                                />
+                                                            </Grid>
+                                                            <Grid size={{ xs: 12, md: 6 }}>
+                                                                <Box sx={{ p: 2, border: '1px dashed #ccc', borderRadius: 2, textAlign: 'center', bgcolor: '#fff' }}>
+                                                                    {p.previewUrl ? (
+                                                                        <Box sx={{ position: 'relative', display: 'inline-block' }}>
+                                                                            <img src={p.previewUrl} style={{ maxHeight: 120, borderRadius: 4 }} />
+                                                                            <IconButton
+                                                                                size="small"
+                                                                                sx={{ position: 'absolute', top: -10, right: -10, bgcolor: 'error.main', color: 'white', '&:hover': { bgcolor: 'error.dark' } }}
+                                                                                onClick={() => { updatePart(idx, 'file', null); updatePart(idx, 'previewUrl', ''); }}
+                                                                            >
+                                                                                <X size={14} />
+                                                                            </IconButton>
+                                                                        </Box>
+                                                                    ) : (
+                                                                        <Box sx={{ color: 'text.secondary', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                                                                            <Camera size={28} style={{ opacity: 0.5, marginBottom: 8 }} />
+                                                                            <Typography variant="caption" sx={{ mb: 2 }}>{t('Upload or Take Photo')}</Typography>
+                                                                            <Box sx={{ display: 'flex', gap: 1 }}>
+                                                                                <Button size="small" variant="outlined" startIcon={<Upload size={14} />} onClick={() => (document.getElementById(`upload-${idx}`) as any)?.click()} sx={{ fontSize: '0.75rem' }}>{t('Upload')}</Button>
+                                                                                <Button size="small" variant="outlined" startIcon={<Camera size={14} />} onClick={() => (document.getElementById(`camera-${idx}`) as any)?.click()} sx={{ fontSize: '0.75rem' }}>{t('Take Photo')}</Button>
+                                                                            </Box>
+                                                                        </Box>
+                                                                    )}
+                                                                    <input id={`upload-${idx}`} type="file" hidden accept="image/*" onChange={(e) => handlePhotoCapture(e, idx)} />
+                                                                    <input id={`camera-${idx}`} type="file" hidden accept="image/*" capture="environment" onChange={(e) => handlePhotoCapture(e, idx)} />
+                                                                </Box>
+                                                            </Grid>
+                                                            <Grid size={{ xs: 12, md: 6 }}>
+                                                                <Box sx={{ display: 'flex', alignItems: 'center', mb: 0.5 }}>
+                                                                    <Typography variant="caption" fontWeight="bold" sx={{ color: '#666' }}>{t('Note')}</Typography>
+                                                                    <IconButton
+                                                                        size="small"
+                                                                        color={isRecording && currentSink.type === 'part' && currentSink.index === idx ? 'error' : 'default'}
+                                                                        onClick={() => toggleSTT('part', idx)}
+                                                                        sx={{ ml: 0.5, p: 0.3 }}
+                                                                    >
+                                                                        <Mic size={14} />
+                                                                    </IconButton>
+                                                                </Box>
+                                                                <TextField
+                                                                    fullWidth
+                                                                    multiline
+                                                                    rows={4}
+                                                                    value={p.note}
+                                                                    onChange={(e) => updatePart(idx, 'note', e.target.value)}
+                                                                    size="small"
+                                                                    sx={{ bgcolor: '#fff' }}
+                                                                />
+                                                                {parts.length > 1 && (
+                                                                    <Box sx={{ display: 'flex', justifyContent: 'flex-end', mt: 1 }}>
+                                                                        <Button
+                                                                            size="small"
+                                                                            color="error"
+                                                                            variant="outlined"
+                                                                            startIcon={<Trash2 size={16} />}
+                                                                            onClick={() => removePart(idx)}
+                                                                            sx={{ textTransform: 'none' }}
+                                                                        >
+                                                                            {t('Remove item')}
+                                                                        </Button>
+                                                                    </Box>
+                                                                )}
+                                                            </Grid>
+                                                        </Grid>
+                                                    </Paper>
+                                                ))}
+                                                <Button startIcon={<PlusCircle size={18} />} onClick={addPart} variant="outlined" sx={{ textTransform: 'none', borderStyle: 'dashed' }}>{t('Add another part item')}</Button>
+                                            </Grid>
+                                        )}
+
+                                        {/* Footer Actions */}
+                                        <Grid size={{ xs: 12 }} sx={{ display: 'flex', justifyContent: 'space-between', mt: 1 }}>
+                                            <Button
+                                                variant="contained"
+                                                sx={{ bgcolor: '#FF9800', '&:hover': { bgcolor: '#F57C00' }, px: 4, textTransform: 'none' }}
+                                                onClick={() => {
+                                                    localStorage.removeItem('ems:selectedAsset');
+                                                    router.back();
+                                                }}
+                                            >
+                                                {t('Back')}
+                                            </Button>
+                                            <Button
+                                                variant="contained"
+                                                sx={{ bgcolor: '#1976D2', px: 6, textTransform: 'none' }}
+                                                onClick={onSave}
+                                                disabled={isSaving}
+                                            >
+                                                {isSaving ? <CircularProgress size={24} color="inherit" /> : t('Save')}
+                                            </Button>
+                                        </Grid>
+                                    </Grid>
+                                </Box>
+                            </Card>
                         </Grid>
-                    </Card>
+                    </Grid>
                 )}
             </Box>
 
@@ -759,7 +867,7 @@ export default function RepairPage() {
                 onClose={() => setSnackbar({ ...snackbar, show: false })}
                 anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
             >
-                <Alert severity={snackbar.severity} onClose={() => setSnackbar({ ...snackbar, show: false })}>
+                <Alert severity={snackbar.severity} onClose={() => setSnackbar({ ...snackbar, show: false })} variant="filled">
                     {snackbar.msg}
                 </Alert>
             </Snackbar>

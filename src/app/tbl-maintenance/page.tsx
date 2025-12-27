@@ -13,6 +13,8 @@ import {
     TableContainer,
     TableHead,
     TableRow,
+    TableSortLabel,
+    TablePagination,
     Paper,
     IconButton,
     Dialog,
@@ -22,10 +24,12 @@ import {
     CircularProgress,
     Tooltip,
 } from '@mui/material';
+import { visuallyHidden } from '@mui/utils';
 import {
     RefreshCw,
     Search,
     Pencil,
+    Eye,
     Trash2,
     Info,
     Check,
@@ -49,6 +53,102 @@ interface MaintenanceRow {
     [key: string]: any;
 }
 
+type Order = 'asc' | 'desc';
+
+interface HeadCell {
+    disablePadding: boolean;
+    id: keyof MaintenanceRow;
+    label: string;
+    numeric: boolean;
+    sortable?: boolean;
+}
+
+const headCells = (t: any): HeadCell[] => [
+    { id: 'last_maintenance_date', numeric: false, disablePadding: false, label: t('Previous repair date'), sortable: true },
+    { id: 'asset_code', numeric: false, disablePadding: false, label: t('Asset Number'), sortable: true },
+    { id: 'asset_name', numeric: false, disablePadding: false, label: t('Asset Name'), sortable: true },
+    { id: '2nd_maintenance', numeric: false, disablePadding: false, label: ('2nd'), sortable: false },
+    { id: '3rd_maintenance', numeric: false, disablePadding: false, label: ('3rd'), sortable: false },
+    { id: 'status', numeric: false, disablePadding: false, label: t('Status'), sortable: true },
+    { id: 'cancel', numeric: false, disablePadding: false, label: t('Status Maintenance'), sortable: true },
+    { id: 'submitter', numeric: false, disablePadding: false, label: t('Submitter'), sortable: true },
+];
+
+interface EnhancedTableProps {
+    onRequestSort: (event: React.MouseEvent<unknown>, property: keyof MaintenanceRow) => void;
+    order: Order;
+    orderBy: string;
+    t: any;
+}
+
+function EnhancedTableHead(props: EnhancedTableProps) {
+    const { order, orderBy, onRequestSort, t } = props;
+    const createSortHandler = (property: keyof MaintenanceRow) => (event: React.MouseEvent<unknown>) => {
+        onRequestSort(event, property);
+    };
+
+    return (
+        <TableHead>
+            <TableRow>
+                <TableCell align="center" width={60}>#</TableCell>
+                <TableCell align="center" width={100}>{t('Actions')}</TableCell>
+                {headCells(t).map((headCell) => (
+                    <TableCell
+                        key={headCell.id}
+                        align={headCell.numeric ? 'right' : (headCell.id === 'asset_name' ? 'left' : 'center')}
+                        padding={headCell.disablePadding ? 'none' : 'normal'}
+                        sortDirection={orderBy === headCell.id ? order : false}
+                    >
+                        {headCell.sortable ? (
+                            <TableSortLabel
+                                active={orderBy === headCell.id}
+                                direction={orderBy === headCell.id ? order : 'asc'}
+                                onClick={createSortHandler(headCell.id)}
+                            >
+                                {headCell.label}
+                                {orderBy === headCell.id ? (
+                                    <Box component="span" sx={visuallyHidden}>
+                                        {order === 'desc' ? 'sorted descending' : 'sorted ascending'}
+                                    </Box>
+                                ) : null}
+                            </TableSortLabel>
+                        ) : (
+                            headCell.label
+                        )}
+                    </TableCell>
+                ))}
+            </TableRow>
+        </TableHead>
+    );
+}
+
+function descendingComparator<T>(a: T, b: T, orderBy: keyof T) {
+    let valA = a[orderBy];
+    let valB = b[orderBy];
+
+    // Handle special cases like asset_name (object) or cancel (object/string)
+    if (orderBy === 'asset_name') {
+        // This is a bit tricky, might need locale awareness inside comparator if we wanted perfect sorting
+        // But for now let's just use string representation
+    }
+
+    if (valB < valA) return -1;
+    if (valB > valA) return 1;
+    return 0;
+}
+
+function getComparator<Key extends keyof any>(
+    order: Order,
+    orderBy: Key,
+): (
+    a: { [key in Key]: any },
+    b: { [key in Key]: any },
+) => number {
+    return order === 'desc'
+        ? (a, b) => descendingComparator(a, b, orderBy)
+        : (a, b) => -descendingComparator(a, b, orderBy);
+}
+
 export default function TblMaintenancePage() {
     const t = useTranslations();
     const locale = useLocale();
@@ -63,6 +163,12 @@ export default function TblMaintenancePage() {
     const [dialogCancelItem, setDialogCancelItem] = useState(false);
     const [infoCancelDialog, setInfoCancelDialog] = useState(false);
     const [cancelInfo, setCancelInfo] = useState<any>(null);
+
+    const [order, setOrder] = useState<Order>('desc');
+    const [orderBy, setOrderBy] = useState<keyof MaintenanceRow>('id');
+    const [page, setPage] = useState(0);
+    const [dense, setDense] = useState(true);
+    const [rowsPerPage, setRowsPerPage] = useState(10);
 
     const getDataMaintenance = async () => {
         try {
@@ -161,18 +267,46 @@ export default function TblMaintenancePage() {
         }
     };
 
+    const handleRequestSort = (
+        event: React.MouseEvent<unknown>,
+        property: keyof MaintenanceRow,
+    ) => {
+        const isAsc = orderBy === property && order === 'asc';
+        setOrder(isAsc ? 'desc' : 'asc');
+        setOrderBy(property);
+    };
+
+    const handleChangePage = (event: unknown, newPage: number) => {
+        setPage(newPage);
+    };
+
+    const handleChangeRowsPerPage = (event: React.ChangeEvent<HTMLInputElement>) => {
+        setRowsPerPage(parseInt(event.target.value, 10));
+        setPage(0);
+    };
+
+
+    const visibleRows = React.useMemo(
+        () =>
+            [...maintenanceData]
+                .sort(getComparator(order, orderBy))
+                .slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage),
+        [maintenanceData, order, orderBy, page, rowsPerPage],
+    );
+
     return (
         <PageLayout>
-            <Box sx={{ p: 3 }}>
+            <Box sx={{ p: 1 }}>
                 <Card>
                     <Box sx={{
-                        p: 2,
+                        p: 0.5,
                         bgcolor: 'primary.main',
                         color: 'white',
                         display: 'flex',
                         alignItems: 'center',
                         flexWrap: 'wrap',
-                        gap: 2
+                        gap: 2,
+                        px: 2
                     }}>
                         <Typography variant="h6" sx={{ flexGrow: 1 }}>
                             {t('Maintenance Data')}
@@ -206,26 +340,21 @@ export default function TblMaintenancePage() {
                         </Button>
                     </Box>
 
-                    <TableContainer component={Paper} sx={{ maxHeight: '70vh' }}>
-                        <Table stickyHeader size="small">
-                            <TableHead>
-                                <TableRow>
-                                    <TableCell align="center" width={60}>#</TableCell>
-                                    <TableCell align="center" width={100}>{t('Actions')}</TableCell>
-                                    <TableCell align="center">{t('Previous repair date')}</TableCell>
-                                    <TableCell>{t('Asset Number')}</TableCell>
-                                    <TableCell>{t('Asset Name')}</TableCell>
-                                    <TableCell align="center">{t('2nd Maintenance')}</TableCell>
-                                    <TableCell align="center">{t('3rd Maintenance')}</TableCell>
-                                    <TableCell align="center">{t('Status')}</TableCell>
-                                    <TableCell align="center">{t('Status Maintenance')}</TableCell>
-                                    <TableCell align="center">{t('Submitter')}</TableCell>
-                                </TableRow>
-                            </TableHead>
+                    <TableContainer component={Paper} sx={{ maxHeight: '75vh' }}>
+                        <Table stickyHeader size={dense ? 'small' : 'medium'}>
+                            <EnhancedTableHead
+                                order={order}
+                                orderBy={orderBy as string}
+                                onRequestSort={handleRequestSort}
+                                t={t}
+                            />
                             <TableBody>
-                                {maintenanceData.map((item, index) => (
-                                    <TableRow key={item.id}>
-                                        <TableCell align="center">{index + 1}</TableCell>
+                                {visibleRows.map((item, index) => (
+                                    <TableRow key={item.id} hover sx={{
+                                        bgcolor: item.cancel ? '#bebebe' : 'inherit',
+                                        fontStyle: item.cancel ? 'italic' : 'normal'
+                                    }}>
+                                        <TableCell align="center">{page * rowsPerPage + index + 1}</TableCell>
                                         <TableCell align="center">
                                             <Tooltip title={t('Edit / Fill')}>
                                                 <IconButton
@@ -233,7 +362,11 @@ export default function TblMaintenancePage() {
                                                     color="primary"
                                                     onClick={() => goToMaintenance(item)}
                                                 >
-                                                    <Pencil size={18} />
+                                                    {item.cancel !== null ? (
+                                                        <Eye size={18} />
+                                                    ) : (
+                                                        <Pencil size={18} />
+                                                    )}
                                                 </IconButton>
                                             </Tooltip>
                                             <Tooltip title={t('Delete')}>
@@ -251,7 +384,7 @@ export default function TblMaintenancePage() {
                                             </Tooltip>
                                         </TableCell>
                                         <TableCell align="center">{item.last_maintenance_date || '-'}</TableCell>
-                                        <TableCell>{item.asset_code || '-'}</TableCell>
+                                        <TableCell align="center">{item.asset_code || '-'}</TableCell>
                                         <TableCell>{getAssetNameByLanguage(item.asset_name)}</TableCell>
                                         <TableCell align="center">
                                             {!hasRepair(item['2nd_maintenance']) ? (
@@ -287,6 +420,15 @@ export default function TblMaintenancePage() {
                             </TableBody>
                         </Table>
                     </TableContainer>
+                    <TablePagination
+                        rowsPerPageOptions={[5, 10, 25, 50, 100]}
+                        component="div"
+                        count={maintenanceData.length}
+                        rowsPerPage={rowsPerPage}
+                        page={page}
+                        onPageChange={handleChangePage}
+                        onRowsPerPageChange={handleChangeRowsPerPage}
+                    />
                 </Card>
             </Box>
 

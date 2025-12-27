@@ -18,7 +18,9 @@ import {
   Radio,
   Divider,
   CircularProgress,
-  Grid
+  Grid,
+  ToggleButton,
+  ToggleButtonGroup,
 } from '@mui/material';
 import { Camera, StopCircle, LogIn } from 'lucide-react';
 import { useTranslations, useLocale } from 'next-intl';
@@ -234,16 +236,38 @@ export default function LoginPage() {
 
               <Divider sx={{ my: 2 }} />
 
-              <RadioGroup
-                row
+              <ToggleButtonGroup
                 value={locale}
-                onChange={(e) => setLocale(e.target.value)}
-                sx={{ justifyContent: 'center' }}
+                exclusive
+                onChange={(_, val) => {
+                  if (val) setLocale(val); // 🔑 giống Radio (không cho null)
+                }}
+                size="small"
+                sx={{
+                  justifyContent: 'center',
+                  gap: 1,
+                  '& .MuiToggleButton-root': {
+                    px: 2,
+                    py: 0.5,
+                    fontSize: '12px',
+                    textTransform: 'capitalize',
+                    border: '1px solid #ccc',
+                    borderRadius: '4px',
+                    color: '#555',
+                    '&.Mui-selected': {
+                      bgcolor: 'primary.main',
+                      color: '#fff',
+                      '&:hover': {
+                        bgcolor: 'primary.dark',
+                      },
+                    },
+                  },
+                }}
               >
-                <FormControlLabel value="en" control={<Radio size="small" />} label={t('english')} />
-                <FormControlLabel value="cn" control={<Radio size="small" />} label={t('chinese')} />
-                <FormControlLabel value="vi" control={<Radio size="small" />} label={t('vietnamese')} />
-              </RadioGroup>
+                <ToggleButton value="en">{t('english')}</ToggleButton>
+                <ToggleButton value="cn">{t('chinese')}</ToggleButton>
+                <ToggleButton value="vi">{t('vietnamese')}</ToggleButton>
+              </ToggleButtonGroup>
 
               <Divider sx={{ mt: 2 }} />
 
