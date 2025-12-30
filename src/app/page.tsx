@@ -264,9 +264,9 @@ export default function LoginPage() {
                   },
                 }}
               >
-                <ToggleButton value="en">{t('english')}</ToggleButton>
-                <ToggleButton value="cn">{t('chinese')}</ToggleButton>
-                <ToggleButton value="vi">{t('vietnamese')}</ToggleButton>
+                <ToggleButton value="vi">VI</ToggleButton>
+                <ToggleButton value="en">EN</ToggleButton>
+                <ToggleButton value="cn">CN</ToggleButton>
               </ToggleButtonGroup>
 
               <Divider sx={{ mt: 2 }} />

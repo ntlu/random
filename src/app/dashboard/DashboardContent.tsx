@@ -55,7 +55,7 @@ export default function DashboardContent() {
     };
 
     return (
-        <Container maxWidth="lg" sx={{ minWidth: '100vw', minHeight: '92vh', position: 'relative', py: 10 }}>
+        <Container maxWidth="lg" sx={{ minWidth: '100vw', minHeight: '92vh', position: 'relative', py: 5 }}>
             {/* Background decoration */}
             <Box
                 sx={{
@@ -72,7 +72,7 @@ export default function DashboardContent() {
 
             <Grid container spacing={4} justifyContent="center" alignItems="start">
                 <Grid size={12} sx={{ textAlign: 'center' }}>
-                    <Typography variant="h4" component="h1" fontWeight={900} gutterBottom>
+                    <Typography variant="h4" component="h1" fontWeight={800} gutterBottom>
                         {t('Please select your task')}
                     </Typography>
                 </Grid>
@@ -129,7 +129,7 @@ export default function DashboardContent() {
 
                                         {/* Col 8 - Text */}
                                         <Box>
-                                            <Typography variant="h4" fontWeight={700}>
+                                            <Typography variant="h5" fontWeight={700}>
                                                 {t('Maintenance')}
                                             </Typography>
                                             <Typography variant="body1" sx={{ opacity: 0.7 }}>
@@ -190,7 +190,7 @@ export default function DashboardContent() {
 
                                         {/* Col 8 - Text */}
                                         <Box>
-                                            <Typography variant="h4" fontWeight={700}>
+                                            <Typography variant="h5" fontWeight={700}>
                                                 {t('Repair')}
                                             </Typography>
                                             <Typography variant="body1" sx={{ opacity: 0.7 }}>
