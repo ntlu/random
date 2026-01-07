@@ -50,6 +50,16 @@ export default function LoginPage() {
     window.dispatchEvent(new CustomEvent('switch-locale', { detail: newLocale }));
   };
 
+  const getRedirectPath = (user: any) => {
+    try {
+      const roles = JSON.parse(user.app_roles || '[]');
+      const emsRole = roles.find((r: any) => r.app === 'vg-ems');
+      return emsRole?.role === 'admin' ? '/overview' : '/select-task';
+    } catch (e) {
+      return '/select-task';
+    }
+  };
+
   const toggleCamera = async () => {
     if (isCapturing) {
       stopCamera();
@@ -112,7 +122,8 @@ export default function LoginPage() {
         if (res.ret_code === 0) {
           stopCamera();
           localStorage.setItem('ems_session', JSON.stringify(res.user));
-          router.push('/dashboard');
+          console.log('ems_session (facial):', res.user);
+          router.push(getRedirectPath(res.user));
         } else if (res.ret_code === -5) {
           // Face not recognized, continue
         } else {
@@ -143,7 +154,8 @@ export default function LoginPage() {
         alert(t('account_disabled'));
       } else {
         localStorage.setItem('ems_session', JSON.stringify(res));
-        router.push('/dashboard');
+        console.log('ems_session (manual):', res);
+        router.push(getRedirectPath(res));
       }
     } catch (error: any) {
       setIsLoading(false);
@@ -152,9 +164,10 @@ export default function LoginPage() {
   };
 
   useEffect(() => {
-    const session = localStorage.getItem('ems_session');
-    if (session) {
-      router.push('/dashboard');
+    const sessionStr = localStorage.getItem('ems_session');
+    if (sessionStr) {
+      const session = JSON.parse(sessionStr);
+      router.push(getRedirectPath(session));
     }
     return () => stopCamera();
   }, [router]);

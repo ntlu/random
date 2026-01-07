@@ -6,7 +6,7 @@ import {
 } from '@mui/material';
 import { visuallyHidden } from '@mui/utils';
 import {
-    RefreshCw, Search, Pencil, Trash2, Info, Eye,
+    RefreshCw, Search, Pencil, Trash2, Info, Eye, X,
 } from 'lucide-react';
 import { useTranslations, useLocale } from 'next-intl';
 import { useRouter } from '@/navigation';
@@ -150,11 +150,12 @@ export default function TblRepairPage() {
     const [order, setOrder] = useState<Order>('desc');
     const [orderBy, setOrderBy] = useState<keyof GroupedRepair>('date');
     const [dense, setDense] = useState(true);
+    const searchTimer = React.useRef<any>(null);
 
-    const getRepairData = async () => {
+    const getRepairData = async (searchVal?: string) => {
         try {
             setIsReloading(true);
-            const payload = { search: search.trim() };
+            const payload = { search: (searchVal !== undefined ? searchVal : search).trim() };
             const res: any = await backend.post('/ems/getRepairData', payload);
 
             if (res?.success) {
@@ -338,7 +339,10 @@ export default function TblRepairPage() {
                             onChange={(e) => {
                                 const val = e.target.value;
                                 setSearch(val);
-                                getRepairData();
+                                clearTimeout(searchTimer.current);
+                                searchTimer.current = setTimeout(() => {
+                                    getRepairData(val);
+                                }, 300);
                             }}
                             sx={{
                                 bgcolor: 'white',
@@ -349,6 +353,24 @@ export default function TblRepairPage() {
                                 startAdornment: (
                                     <Search size={18} style={{ marginRight: 8, color: '#666' }} />
                                 ),
+                                endAdornment: search && (
+                                    <IconButton
+                                        size="small"
+                                        onClick={() => {
+                                            setSearch('');
+                                            // Trigger reload with empty search
+                                            const payload = { search: '' };
+                                            backend.post('/ems/getRepairData', payload).then((res: any) => {
+                                                if (res?.success) {
+                                                    getRepairData();
+                                                }
+                                            });
+                                        }}
+                                        sx={{ color: '#999' }}
+                                    >
+                                        <X size={16} />
+                                    </IconButton>
+                                )
                             }}
                         />
 
@@ -356,7 +378,7 @@ export default function TblRepairPage() {
                             variant="contained"
                             color="inherit"
                             size="small"
-                            onClick={getRepairData}
+                            onClick={() => getRepairData()}
                             startIcon={isReloading ? <CircularProgress size={16} color="inherit" /> : <RefreshCw size={16} />}
                             sx={{ color: 'primary.main' }}
                         >

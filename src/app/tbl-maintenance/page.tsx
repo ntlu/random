@@ -33,6 +33,7 @@ import {
     Trash2,
     Info,
     Check,
+    X,
 } from 'lucide-react';
 import { useTranslations, useLocale } from 'next-intl';
 import { useRouter } from '@/navigation';
@@ -169,11 +170,12 @@ export default function TblMaintenancePage() {
     const [page, setPage] = useState(0);
     const [dense, setDense] = useState(true);
     const [rowsPerPage, setRowsPerPage] = useState(10);
+    const searchTimer = React.useRef<any>(null);
 
-    const getDataMaintenance = async () => {
+    const getDataMaintenance = async (searchVal?: string) => {
         try {
             setIsReloading(true);
-            const payload = { search: search.trim() };
+            const payload = { search: (searchVal !== undefined ? searchVal : search).trim() };
             const res: any = await backend.post('/ems/getDataMaintenance', payload);
 
             if (res?.success) {
@@ -316,7 +318,14 @@ export default function TblMaintenancePage() {
                             size="small"
                             placeholder={t('Search')}
                             value={search}
-                            onChange={(e) => setSearch(e.target.value)}
+                            onChange={(e) => {
+                                const val = e.target.value;
+                                setSearch(val);
+                                clearTimeout(searchTimer.current);
+                                searchTimer.current = setTimeout(() => {
+                                    getDataMaintenance(val);
+                                }, 300);
+                            }}
                             onKeyPress={(e) => e.key === 'Enter' && getDataMaintenance()}
                             sx={{
                                 bgcolor: 'white',
@@ -325,6 +334,24 @@ export default function TblMaintenancePage() {
                             }}
                             InputProps={{
                                 startAdornment: <Search size={18} style={{ marginRight: 8, color: '#666' }} />,
+                                endAdornment: search && (
+                                    <IconButton
+                                        size="small"
+                                        onClick={() => {
+                                            setSearch('');
+                                            // Trigger reload with empty search
+                                            const payload = { search: '' };
+                                            backend.post('/ems/getDataMaintenance', payload).then((res: any) => {
+                                                if (res?.success) {
+                                                    getDataMaintenance();
+                                                }
+                                            });
+                                        }}
+                                        sx={{ color: '#999' }}
+                                    >
+                                        <X size={16} />
+                                    </IconButton>
+                                )
                             }}
                         />
 
@@ -332,7 +359,7 @@ export default function TblMaintenancePage() {
                             variant="contained"
                             color="inherit"
                             size="small"
-                            onClick={getDataMaintenance}
+                            onClick={() => getDataMaintenance()}
                             startIcon={isReloading ? <CircularProgress size={16} color="inherit" /> : <RefreshCw size={16} />}
                             sx={{ color: 'primary.main' }}
                         >

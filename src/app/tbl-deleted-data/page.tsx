@@ -31,6 +31,7 @@ import {
     Search,
     Info,
     Check,
+    X,
 } from 'lucide-react';
 import { useTranslations, useLocale } from 'next-intl';
 import { useRouter } from '@/navigation';
@@ -152,6 +153,7 @@ export default function TblDeletedDataPage() {
     const [rowsPerPage, setRowsPerPage] = useState(10);
     const [order, setOrder] = useState<Order>('desc');
     const [orderBy, setOrderBy] = useState<keyof DeletedRow>('date');
+    const searchTimer = React.useRef<any>(null);
 
     const safeJsonParse = (val: any, fallback: any = null) => {
         if (val === null || val === undefined) return fallback;
@@ -173,10 +175,10 @@ export default function TblDeletedDataPage() {
         return parsed.some((t: any) => t.type === 'maintenance');
     };
 
-    const getDeletedData = async () => {
+    const getDeletedData = async (searchVal?: string) => {
         try {
             setIsReloading(true);
-            const payload = { search: search.trim() };
+            const payload = { search: (searchVal !== undefined ? searchVal : search).trim() };
             const res: any = await backend.post('/ems/getDeletedData', payload);
 
             if (!res?.success) {
@@ -334,7 +336,14 @@ export default function TblDeletedDataPage() {
                             size="small"
                             placeholder={t('Search')}
                             value={search}
-                            onChange={(e) => setSearch(e.target.value)}
+                            onChange={(e) => {
+                                const val = e.target.value;
+                                setSearch(val);
+                                clearTimeout(searchTimer.current);
+                                searchTimer.current = setTimeout(() => {
+                                    getDeletedData(val);
+                                }, 300);
+                            }}
                             onKeyPress={(e) => e.key === 'Enter' && getDeletedData()}
                             sx={{
                                 bgcolor: 'white',
@@ -344,6 +353,27 @@ export default function TblDeletedDataPage() {
                             }}
                             InputProps={{
                                 startAdornment: <Search size={16} style={{ marginRight: 8, color: '#666' }} />,
+                                endAdornment: search && (
+                                    <IconButton
+                                        size="small"
+                                        onClick={() => {
+                                            setSearch('');
+                                            // Trigger reload with empty search
+                                            const payload = { search: '' };
+                                            backend.post('/ems/getDeletedData', payload).then((res: any) => {
+                                                if (res?.success) {
+                                                    // This is a bit duplicative but ensures immediate UI update
+                                                    // Alternatively, just let the next useEffect or manual trigger handle it
+                                                    // But immediate reload is better for UX
+                                                    getDeletedData();
+                                                }
+                                            });
+                                        }}
+                                        sx={{ color: '#999' }}
+                                    >
+                                        <X size={14} />
+                                    </IconButton>
+                                )
                             }}
                         />
 
@@ -351,7 +381,7 @@ export default function TblDeletedDataPage() {
                             variant="contained"
                             color="inherit"
                             size="small"
-                            onClick={getDeletedData}
+                            onClick={() => getDeletedData()}
                             startIcon={isReloading ? <CircularProgress size={16} color="inherit" /> : <RefreshCw size={16} />}
                             sx={{ color: 'primary.main', textTransform: 'none', height: 35 }}
                         >

@@ -20,6 +20,8 @@ import {
 import {
     Menu as MenuIcon,
     LayoutDashboard,
+    ScanSearch,
+    View,
     FileSignature,
     Wrench,
     Trash2,
@@ -53,7 +55,8 @@ export default function PageLayout({ children }: { children: React.ReactNode }) 
     };
 
     const menuItems = [
-        { title: 'Dashboard', to: '/dashboard', icon: <LayoutDashboard /> },
+        { title: 'Select Task', to: '/select-task', icon: <ScanSearch /> },
+        { title: 'Overview', to: '/overview', icon: <View />, roles: ['admin'] },
         { title: 'Maintenance Data', to: '/tbl-maintenance', icon: <FileSignature /> },
         { title: 'Repair Data', to: '/tbl-repair', icon: <Wrench /> },
         { title: 'Deleted Data', to: '/tbl-deleted-data', icon: <Trash2 />, roles: ['admin'] },

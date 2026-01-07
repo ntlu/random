@@ -675,6 +675,7 @@ export default function MaintenancePage() {
                                 options={searchResults}
                                 getOptionLabel={(option) => option.asset_no}
                                 loading={searchLoading}
+                                inputValue={searchQuery}
                                 onInputChange={(_, val) => onSearchEquipment(val)}
                                 onChange={(_, val) => handleSelectAsset(val)}
                                 renderInput={(params) => (
@@ -684,6 +685,27 @@ export default function MaintenancePage() {
                                         variant="outlined"
                                         fullWidth
                                         sx={{ bgcolor: '#fff', borderRadius: 1 }}
+                                        InputProps={{
+                                            ...params.InputProps,
+                                            endAdornment: (
+                                                <React.Fragment>
+                                                    {searchLoading ? <CircularProgress color="inherit" size={20} /> : null}
+                                                    {searchQuery && (
+                                                        <IconButton
+                                                            size="small"
+                                                            onClick={() => {
+                                                                setSearchQuery('');
+                                                                setSearchResults([]);
+                                                            }}
+                                                            sx={{ mr: 0.5 }}
+                                                        >
+                                                            <X size={16} />
+                                                        </IconButton>
+                                                    )}
+                                                    {params.InputProps.endAdornment}
+                                                </React.Fragment>
+                                            ),
+                                        }}
                                     />
                                 )}
                             />
