@@ -649,7 +649,7 @@ export default function MaintenancePage() {
                 {!showForm ? (
                     <Box sx={{ textAlign: 'center', py: 0 }}>
                         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', mb: 1, mr: 8 }}>
-                            <IconButton onClick={() => router.push('/dashboard')} sx={{ mr: 2 }}>
+                            <IconButton onClick={() => router.push('/select-task')} sx={{ mr: 2 }}>
                                 <ArrowLeft strokeWidth={2.5} color="#000" />
                             </IconButton>
                             <Typography variant="h4" fontWeight="bold">{t('Maintenance')}</Typography>
@@ -891,8 +891,8 @@ export default function MaintenancePage() {
                                                     <TextField
                                                         type="date"
                                                         size="small"
-                                                        value={form.inspectionDate}
-                                                        onChange={(e) => setForm({ ...form, inspectionDate: e.target.value })}
+                                                        value={form.lastMaintenance}
+                                                        onChange={(e) => setForm({ ...form, lastMaintenance: e.target.value })}
                                                         sx={{ width: 200 }}
                                                     />
                                                 </Box>
