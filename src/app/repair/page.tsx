@@ -716,9 +716,11 @@ export default function RepairPage() {
                                                         <Grid container spacing={2}>
                                                             <Grid size={{ xs: 12, md: 6 }}>
                                                                 <Autocomplete
+                                                                    freeSolo
                                                                     options={p.searchItemsPart}
-                                                                    getOptionLabel={(option) => option.ITEM_NO || option.partNo || ''}
+                                                                    getOptionLabel={(option) => (typeof option === 'string' ? option : option.ITEM_NO || option.partNo || '')}
                                                                     loading={p.searchLoading}
+                                                                    inputValue={p.searchQuery}
                                                                     onInputChange={(_, val) => onSearchPart(idx, val)}
                                                                     onChange={(_, val) => handleSelectPart(idx, val)}
                                                                     renderInput={(params) => (

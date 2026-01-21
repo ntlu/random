@@ -65,6 +65,20 @@ interface RepairRow {
     asset_code: string;
     asset_name: string | Record<string, string>;
     created_at: string | null;
+    last_maintenance_date: string | null;
+    cancel: any;
+    submitter: string;
+    accepted: string | null;
+}
+
+interface GroupedRepair {
+    asset_code: string;
+    asset_name: any;
+    created_at: string | null; // Use created_at to map to 'date' for consistency with chart logic
+    submitter: string;
+    tasksCount: number;
+    cancel: boolean;
+    accepted: string | null;
 }
 
 // --- Custom Day Component for Range Highlighting ---
@@ -173,7 +187,21 @@ export default function OverviewPage() {
             const rData = rRes as unknown as { success: boolean; data: RepairRow[] };
 
             if (mData?.success) setMaintenanceData(mData.data || []);
-            if (rData?.success) setRepairData(rData.data || []);
+            if (rData?.success) {
+                // Ensure helper fields are populated or parsed if necessary (similar to tbl-repair logic)
+                const processedRaw = (Array.isArray(rData.data) ? rData.data : []).map((row: any) => {
+                    if (typeof row.cancel === 'string' && row.cancel.trim() !== '') {
+                        try {
+                            row.cancel = JSON.parse(row.cancel);
+                        } catch (e) {
+                            console.warn('Invalid cancel JSON:', row.cancel);
+                            row.cancel = null;
+                        }
+                    }
+                    return row;
+                });
+                setRepairData(processedRaw);
+            }
         } catch (e) {
             console.error('Fetch overview data error:', e);
         } finally {
@@ -184,6 +212,46 @@ export default function OverviewPage() {
     useEffect(() => {
         fetchData();
     }, []);
+
+    const newer = (a: string | null, b: string | null) => {
+        if (!a) return false;
+        if (!b) return true;
+        const ta = new Date(a).getTime();
+        const tb = new Date(b).getTime();
+        return isFinite(ta) && isFinite(tb) ? ta > tb : String(a) > String(b);
+    };
+
+    const aggregatedRepairData = useMemo(() => {
+        const map = new Map<string, GroupedRepair>();
+
+        for (const r of repairData) {
+            const isCancelled = !!r.cancel;
+            const key = `${r.asset_code || '(unknown)'}|${isCancelled ? 'cancelled' : 'active'}`;
+
+            if (!map.has(key)) {
+                map.set(key, {
+                    asset_code: r.asset_code,
+                    asset_name: r.asset_name,
+                    created_at: r.created_at || r.last_maintenance_date || null,
+                    submitter: r.submitter || '-',
+                    tasksCount: 0,
+                    cancel: isCancelled,
+                    accepted: r.accepted || null,
+                });
+            }
+
+            const g = map.get(key)!;
+            g.tasksCount += 1;
+
+            const dNew = r.created_at || r.last_maintenance_date || null;
+            if (newer(dNew, g.created_at)) g.created_at = dNew;
+
+            if (r.asset_name) g.asset_name = r.asset_name;
+            if (r.submitter) g.submitter = r.submitter;
+        }
+
+        return Array.from(map.values());
+    }, [repairData]);
 
     const handleDateChange = (newDate: Dayjs | null) => {
         if (!newDate) return;
@@ -200,7 +268,7 @@ export default function OverviewPage() {
         }
     };
 
-    const processChartData = React.useCallback((rawData: (MaintenanceRow | RepairRow)[], dateField: string) => {
+    const processChartData = React.useCallback((rawData: (MaintenanceRow | GroupedRepair)[], dateField: string) => {
         if (!startDate || !endDate) return [];
 
         const result: DailyData[] = [];
@@ -228,7 +296,7 @@ export default function OverviewPage() {
     }, [startDate, endDate]);
 
     const maintenanceChartData = useMemo(() => processChartData(maintenanceData, 'last_maintenance_date'), [maintenanceData, processChartData]);
-    const repairChartData = useMemo(() => processChartData(repairData, 'created_at'), [repairData, processChartData]);
+    const repairChartData = useMemo(() => processChartData(aggregatedRepairData, 'created_at'), [aggregatedRepairData, processChartData]);
 
     const stats = useMemo(() => {
         const mTotal = maintenanceChartData.reduce((acc, curr) => acc + curr.count, 0);

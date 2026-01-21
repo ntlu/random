@@ -2,17 +2,27 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import {
-    Box, Card, Typography, TextField, Button, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TableSortLabel, Paper, IconButton, Chip, TablePagination, Divider, Dialog, DialogTitle, DialogContent, DialogActions, CircularProgress, Tooltip,
+    Box, Card, Typography, TextField, Button, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TableSortLabel, Paper, IconButton, Chip, TablePagination, Divider, Dialog, DialogTitle, DialogContent, DialogActions, CircularProgress, Tooltip, Popover,
 } from '@mui/material';
 import { visuallyHidden } from '@mui/utils';
 import {
-    RefreshCw, Search, Pencil, Trash2, Info, Eye, X,
+    RefreshCw, Search, Pencil, Trash2, Info, Eye, X, Calendar as CalendarIcon, ChevronDown,
 } from 'lucide-react';
+import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
+import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
+import { DateCalendar } from '@mui/x-date-pickers/DateCalendar';
+import { PickersDay, PickersDayProps } from '@mui/x-date-pickers/PickersDay';
+import { styled } from '@mui/material/styles';
+import dayjs, { Dayjs } from 'dayjs';
+import isBetween from 'dayjs/plugin/isBetween';
 import { useTranslations, useLocale } from 'next-intl';
 import { useRouter } from '@/navigation';
 import PageLayout from '@/components/PageLayout';
 import backend from '@/lib/axios';
 import { useAuth } from '@/hooks/useAuth';
+
+// Extend dayjs
+dayjs.extend(isBetween);
 
 interface RepairRow {
     asset_code: string;
@@ -130,6 +140,72 @@ function getComparator<Key extends keyof any>(
         : (a, b) => -descendingComparator(a, b, orderBy);
 }
 
+// --- Custom Day Component for Range Highlighting ---
+interface CustomPickerDayProps extends PickersDayProps {
+    dayIsBetween: boolean;
+    isFirstDay: boolean;
+    isLastDay: boolean;
+}
+
+const CustomPickersDay = styled(PickersDay, {
+    shouldForwardProp: (prop) => prop !== 'dayIsBetween' && prop !== 'isFirstDay' && prop !== 'isLastDay',
+})<CustomPickerDayProps>(({ theme, dayIsBetween, isFirstDay, isLastDay }) => ({
+    ...(dayIsBetween && {
+        borderRadius: 0,
+        backgroundColor: theme.palette.primary.light,
+        color: theme.palette.common.white,
+        '&:hover': {
+            backgroundColor: theme.palette.primary.light,
+        },
+    }),
+    ...(isFirstDay && {
+        borderTopLeftRadius: '50%',
+        borderBottomLeftRadius: '50%',
+        backgroundColor: theme.palette.primary.main,
+        color: theme.palette.common.white,
+        '&:hover': {
+            backgroundColor: theme.palette.primary.dark,
+        }
+    }),
+    ...(isLastDay && {
+        borderTopRightRadius: '50%',
+        borderBottomRightRadius: '50%',
+        backgroundColor: theme.palette.primary.main,
+        color: theme.palette.common.white,
+        '&:hover': {
+            backgroundColor: theme.palette.primary.dark,
+        }
+    }),
+}));
+
+function DaySlot(props: PickersDayProps & { startDate?: Dayjs | null; endDate?: Dayjs | null }) {
+    const { day, startDate, endDate, ...other } = props;
+
+    if (!day) return <PickersDay day={day} {...other} />;
+
+    const start = startDate ? (startDate as Dayjs).startOf('day') : null;
+    const end = endDate ? (endDate as Dayjs).startOf('day') : null;
+    const current = (day as Dayjs).startOf('day');
+
+    const isFirstDay = start ? current.isSame(start, 'day') : false;
+    const isLastDay = end ? current.isSame(end, 'day') : false;
+
+    const dayIsBetween = start && end
+        ? current.isAfter(start) && current.isBefore(end)
+        : false;
+
+    return (
+        <CustomPickersDay
+            {...other}
+            day={day}
+            dayIsBetween={dayIsBetween}
+            isFirstDay={isFirstDay}
+            isLastDay={isLastDay}
+        />
+    );
+}
+// ---------------------------------------------------
+
 export default function TblRepairPage() {
     const t = useTranslations();
     const locale = useLocale();
@@ -145,6 +221,14 @@ export default function TblRepairPage() {
     const [infoCancelDialog, setInfoCancelDialog] = useState(false);
     const [cancelInfo, setCancelInfo] = useState<any>(null);
 
+    // Date filter state
+    const [startDate, setStartDate] = useState<Dayjs | null>(dayjs().subtract(10, 'day'));
+    const [endDate, setEndDate] = useState<Dayjs | null>(dayjs());
+
+    // Date picker popover state
+    const [anchorEl, setAnchorEl] = useState<HTMLButtonElement | null>(null);
+    const openDatePicker = Boolean(anchorEl);
+
     const [page, setPage] = useState(0);
     const [rowsPerPage, setRowsPerPage] = useState(10);
     const [order, setOrder] = useState<Order>('desc');
@@ -155,7 +239,9 @@ export default function TblRepairPage() {
     const getRepairData = async (searchVal?: string) => {
         try {
             setIsReloading(true);
-            const payload = { search: (searchVal !== undefined ? searchVal : search).trim() };
+            const payload = {
+                search: (searchVal !== undefined ? searchVal : search).trim(),
+            };
             const res: any = await backend.post('/ems/getRepairData', payload);
 
             if (res?.success) {
@@ -227,8 +313,25 @@ export default function TblRepairPage() {
             if (r.submitter) g.submitter = r.submitter;
         }
 
-        return Array.from(map.values());
-    }, [raw]);
+        const allData = Array.from(map.values());
+
+        // Filter by date range purely on client side
+        return allData.filter(item => {
+            if (!startDate && !endDate) return true;
+            if (!item.date) return false;
+
+            const itemDate = dayjs(item.date);
+            // If only startDate is selected
+            if (startDate && !endDate) {
+                return itemDate.isSame(startDate, 'day') || itemDate.isAfter(startDate, 'day');
+            }
+            // If both start and end dates are selected
+            if (startDate && endDate) {
+                return itemDate.isBetween(startDate, endDate, 'day', '[]');
+            }
+            return true;
+        });
+    }, [raw, startDate, endDate]);
 
     const formatDate = (v: string | null) => {
         if (!v) return '-';
@@ -306,6 +409,40 @@ export default function TblRepairPage() {
         setOrderBy(property);
     };
 
+    const handleOpenDatePicker = (event: React.MouseEvent<HTMLButtonElement>) => {
+        setAnchorEl(event.currentTarget);
+    };
+
+    const handleCloseDatePicker = () => {
+        setAnchorEl(null);
+    };
+
+    const handleDateChange = (newDate: Dayjs | null) => {
+        if (!newDate) return;
+
+        if (!startDate || (startDate && endDate)) {
+            setStartDate(newDate);
+            setEndDate(null);
+        } else if (startDate && !endDate) {
+            if (newDate.isAfter(startDate) || newDate.isSame(startDate, 'day')) {
+                setEndDate(newDate);
+            } else {
+                setStartDate(newDate);
+            }
+        }
+    };
+
+    const handleClearDateFilter = () => {
+        setStartDate(null);
+        setEndDate(null);
+        setPage(0);
+        handleCloseDatePicker();
+    };
+
+    const rangeLabel = startDate && endDate
+        ? `${startDate.format('YYYY/MM/DD')} — ${endDate.format('YYYY/MM/DD')}`
+        : (startDate ? `${startDate.format('YYYY/MM/DD')} — ...` : 'Select Range');
+
     const visibleRows = useMemo(
         () =>
             [...grouped]
@@ -331,6 +468,90 @@ export default function TblRepairPage() {
                         <Typography variant="h6" sx={{ flexGrow: 1 }}>
                             {t('Pending Repair Items')}
                         </Typography>
+
+                        <LocalizationProvider dateAdapter={AdapterDayjs}>
+                            <Paper sx={{ display: 'flex', alignItems: 'center', p: 0.5, px: 1, borderRadius: 3, border: '1px solid', borderColor: 'grey.200', boxShadow: 'none', bgcolor: 'white' }}>
+                                <Button
+                                    color="inherit"
+                                    onClick={handleOpenDatePicker}
+                                    startIcon={<CalendarIcon size={18} color="#666" />}
+                                    endIcon={<ChevronDown size={16} />}
+                                    sx={{
+                                        mx: 1,
+                                        textTransform: 'none',
+                                        color: 'text.primary',
+                                        '& .MuiButton-startIcon': { mr: 1.5 }
+                                    }}
+                                >
+                                    <Box sx={{ textAlign: 'left' }}>
+                                        {/* <Typography variant="caption" display="block" color="text.secondary" sx={{ fontWeight: 700, lineHeight: 1 }}>
+                                            DATE RANGE
+                                        </Typography> */}
+                                        <Typography variant="body2" fontWeight={600}>
+                                            {rangeLabel}
+                                        </Typography>
+                                    </Box>
+                                </Button>
+                            </Paper>
+
+                            <Popover
+                                open={openDatePicker}
+                                anchorEl={anchorEl}
+                                onClose={handleCloseDatePicker}
+                                anchorOrigin={{
+                                    vertical: 'bottom',
+                                    horizontal: 'right',
+                                }}
+                                transformOrigin={{
+                                    vertical: 'top',
+                                    horizontal: 'right',
+                                }}
+                                slotProps={{
+                                    paper: {
+                                        sx: { mt: 1, borderRadius: 3, boxShadow: '0 8px 32px rgba(0,0,0,0.1)' }
+                                    }
+                                }}
+                            >
+                                <Box sx={{ p: 1 }}>
+                                    <DateCalendar
+                                        value={startDate}
+                                        onChange={handleDateChange}
+                                        slots={{ day: DaySlot }}
+                                        slotProps={{
+                                            day: {
+                                                startDate,
+                                                endDate,
+                                            } as any,
+                                        }}
+                                    />
+                                    <Box sx={{ px: 2, pb: 2, display: 'flex', justifyContent: 'flex-end', gap: 1 }}>
+                                        <Button
+                                            onClick={handleClearDateFilter}
+                                            variant="text"
+                                            size="small"
+                                            color="error"
+                                        >
+                                            {t('Clear') || 'Clear'}
+                                        </Button>
+                                        <Button
+                                            onClick={handleCloseDatePicker}
+                                            variant="outlined"
+                                            size="small"
+                                        >
+                                            {t('Close') || "Cancel"}
+                                        </Button>
+                                        <Button
+                                            onClick={handleCloseDatePicker}
+                                            variant="contained"
+                                            size="small"
+                                            disabled={!startDate || !endDate}
+                                        >
+                                            {t('Apply') || "Apply"}
+                                        </Button>
+                                    </Box>
+                                </Box>
+                            </Popover>
+                        </LocalizationProvider>
 
                         <TextField
                             size="small"
@@ -359,7 +580,9 @@ export default function TblRepairPage() {
                                         onClick={() => {
                                             setSearch('');
                                             // Trigger reload with empty search
-                                            const payload = { search: '' };
+                                            const payload = {
+                                                search: '',
+                                            };
                                             backend.post('/ems/getRepairData', payload).then((res: any) => {
                                                 if (res?.success) {
                                                     getRepairData();

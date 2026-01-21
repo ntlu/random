@@ -553,7 +553,7 @@ export default function MaintenancePage() {
 
     const onSave = async () => {
         if (!form.lastMaintenance) {
-            notify(t('Missing "previous maintenance date data"!'), 'warning');
+            notify(t('Missing "previous maintenance date data"!') + '<br>Thiếu dữ liệu "ngày bảo trì trước đó"!<br>缺少 "上次保养日期" 数据!', 'warning');
             return;
         }
         if (!confirm('Are you sure you want to save the maintenance data?')) return;
@@ -1045,7 +1045,7 @@ export default function MaintenancePage() {
                 anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
             >
                 <Alert severity={snackbar.severity} onClose={() => setSnackbar({ ...snackbar, show: false })} variant="filled">
-                    {snackbar.msg}
+                    <div dangerouslySetInnerHTML={{ __html: snackbar.msg }} />
                 </Alert>
             </Snackbar>
         </PageLayout>
