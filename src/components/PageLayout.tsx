@@ -15,7 +15,8 @@ import {
     ListItemText,
     Select,
     MenuItem,
-    FormControl
+    FormControl,
+    Chip
 } from '@mui/material';
 import {
     Menu as MenuIcon,
@@ -84,9 +85,17 @@ export default function PageLayout({ children }: { children: React.ReactNode }) 
                     >
                         <MenuIcon />
                     </IconButton>
-                    <Typography variant="h6" noWrap component="div" sx={{ flexGrow: 1 }}>
-                        EMS
-                    </Typography>
+                    <Box sx={{ flexGrow: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
+                        <Typography variant="h6" noWrap component="div">
+                            EMS
+                        </Typography>
+                        <Chip
+                            label="V.1.0.2"
+                            size="small"
+                            variant="outlined"
+                            sx={{ color: 'white', borderColor: 'white', height: 20, fontSize: '0.75rem' }}
+                        />
+                    </Box>
 
                     {isDesktop ? (
                         // 👉 Desktop / Laptop: hiển thị 3 nút

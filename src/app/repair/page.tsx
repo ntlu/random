@@ -62,6 +62,7 @@ interface PartItem {
     searchQuery: string;
     searchItemsPart: any[];
     searchLoading: boolean;
+    id?: string | number | null;
 }
 
 export default function RepairPage() {
@@ -108,6 +109,7 @@ export default function RepairPage() {
     const [areasByDept, setAreasByDept] = useState<Record<string, string[]>>({});
     const [isSaving, setIsSaving] = useState(false);
     const [snackbar, setSnackbar] = useState({ show: false, msg: '', severity: 'info' as 'info' | 'success' | 'warning' | 'error' });
+    const [deletedParts, setDeletedParts] = useState<(string | number)[]>([]);
 
     // STT State
     const [isRecording, setIsRecording] = useState(false);
@@ -115,6 +117,7 @@ export default function RepairPage() {
     const [recognition, setRecognition] = useState<any>(null);
 
     const searchTimer = useRef<any>(null);
+    const partSearchTimer = useRef<any>(null);
 
     const areasForSelectedDept = useMemo(() => {
         return areasByDept[form.storageDept] || [];
@@ -213,6 +216,7 @@ export default function RepairPage() {
                 searchQuery: r.part_no || '',
                 searchItemsPart: [],
                 searchLoading: false,
+                id: r.id || r.trans_id || null,
             })));
         }
     };
@@ -238,11 +242,16 @@ export default function RepairPage() {
         }, 300);
     };
 
-    const onConfirmAsset = () => {
+    const onConfirmAsset = async () => {
         if (!selectedAsset && !form.assetCode) {
             notify(t('Please select an Asset Number'), 'warning');
             return;
         }
+
+        // if (form.assetCode) {
+        //     await getDataRepairByCode(form.assetCode);
+        // }
+
         setShowForm(true);
     };
 
@@ -280,6 +289,10 @@ export default function RepairPage() {
 
     const removePart = (idx: number) => {
         const newParts = [...parts];
+        const removed = newParts[idx];
+        if (removed.id) {
+            setDeletedParts(prev => [...prev, removed.id!]);
+        }
         newParts.splice(idx, 1);
         setParts(newParts);
     };
@@ -290,31 +303,105 @@ export default function RepairPage() {
         setParts(newParts);
     };
 
-    const onSearchPart = (idx: number, val: string) => {
-        updatePart(idx, 'searchQuery', val);
-        clearTimeout(searchTimer.current);
-        searchTimer.current = setTimeout(async () => {
-            const q = val.trim();
-            if (q.length < 2) {
-                updatePart(idx, 'searchItemsPart', []);
-                return;
-            }
-            updatePart(idx, 'searchLoading', true);
+    const onSearchPart = async (idx: number, val: string) => {
+        // Update the query immediately for the input field
+        setParts(prevParts => {
+            const newParts = [...prevParts];
+            newParts[idx] = { ...newParts[idx], searchQuery: val };
+            return newParts;
+        });
+
+        clearTimeout(partSearchTimer.current);
+
+        // If empty or too short, clear results immediately
+        if (val.trim().length < 2) {
+            setParts(prevParts => {
+                const newParts = [...prevParts];
+                newParts[idx] = { ...newParts[idx], searchItemsPart: [], searchLoading: false };
+                return newParts;
+            });
+            return;
+        }
+
+        partSearchTimer.current = setTimeout(async () => {
+            // Set loading state
+            setParts(prevParts => {
+                const newParts = [...prevParts];
+                newParts[idx] = { ...newParts[idx], searchLoading: true };
+                return newParts;
+            });
+
             try {
-                const res: any = await backend.get('/ems/getItemsPartBySearch', { params: { search: q } });
-                updatePart(idx, 'searchItemsPart', Array.isArray(res?.data) ? res.data : []);
+                const res: any = await backend.get(`/ems/getItemsPartBySearch`, { params: { search: val.trim() } });
+
+                setParts(prevParts => {
+                    const newParts = [...prevParts];
+
+                    if (res?.success) {
+                        const rawItems = res.data || [];
+                        const detailsMap = new Map();
+                        if (res.partNoAvailable && Array.isArray(res.partNoAvailable)) {
+                            res.partNoAvailable.forEach((d: any) => {
+                                if (d.part_no) detailsMap.set(d.part_no, d);
+                            });
+                        }
+
+                        // Merge details into items
+                        const mergedItems = rawItems.map((item: any) => {
+                            const detail = detailsMap.get(item.ITEM_NO);
+                            return {
+                                ...item,
+                                _detail: detail || null
+                            };
+                        });
+
+                        newParts[idx] = { ...newParts[idx], searchItemsPart: mergedItems };
+                    } else {
+                        newParts[idx] = { ...newParts[idx], searchItemsPart: [] };
+                    }
+                    newParts[idx] = { ...newParts[idx], searchLoading: false };
+                    return newParts;
+                });
+
             } catch (e) {
-                console.error(e);
-            } finally {
-                updatePart(idx, 'searchLoading', false);
+                console.error('onSearchPart error:', e);
+                setParts(prevParts => {
+                    const newParts = [...prevParts];
+                    newParts[idx] = { ...newParts[idx], searchItemsPart: [], searchLoading: false };
+                    return newParts;
+                });
             }
         }, 300);
     };
 
     const handleSelectPart = (idx: number, item: any) => {
         if (!item) return;
-        updatePart(idx, 'partNo', item.ITEM_NO);
-        updatePart(idx, 'partName', { vi: item.NAME_S || '', en: item.NAME_E || '', cn: item.NAME_T || '' });
+
+        setParts(prevParts => {
+            const newParts = [...prevParts];
+
+            // Basic info
+            const partNo = item.ITEM_NO || '';
+            const partName = { vi: item.NAME_S || '', en: item.NAME_E || '', cn: item.NAME_T || '' };
+
+            // Extra info from merged detail
+            const detail = item._detail;
+
+            newParts[idx] = {
+                ...newParts[idx],
+                partNo,
+                partName: detail?.part_name ? safeParse(detail.part_name) : partName,
+                partType: detail?.part_type || 'consumable',
+                qty: String(detail?.qty_replace || '01').padStart(2, '0'),
+                reason: detail?.reason_replace || null,
+                lastMaintenance: detail?.last_maintenance_date || '',
+                note: detail?.note || '',
+                // If the selected item actually has an ID (e.g. from previous save), we might want to keep it or handle it.
+                // But usually search results are "new" references unless we explicitly map them.
+            };
+
+            return newParts;
+        });
     };
 
     const resizeImage = (file: File, maxW = 1024, maxH = 768, quality = 0.85): Promise<{ blob: Blob, dataUrl: string }> => {
@@ -447,7 +534,9 @@ export default function RepairPage() {
                     lastMaintenance: p.lastMaintenance,
                     needReplace: p.needReplace,
                     note: p.note,
+                    id: p.id || null,
                 })) : [],
+                deletedParts: deletedParts,
             };
 
             const res: any = await backend.post('/ems/saveRepairRequest', payload);

@@ -286,7 +286,8 @@ export default function TblRepairPage() {
 
         for (const r of raw) {
             const isCancelled = !!r.cancel;
-            const key = `${r.asset_code || '(unknown)'}|${isCancelled ? 'cancelled' : 'active'}`;
+            const createdDate = r.created_at ? dayjs(r.created_at).format('YYYY-MM-DD') : null;
+            const key = `${r.asset_code || '(unknown)'}|${createdDate}`;
 
             if (!map.has(key)) {
                 map.set(key, {
@@ -294,7 +295,7 @@ export default function TblRepairPage() {
                     asset_name: r.asset_name,
                     storage_dept: r.storage_dept,
                     storage_area: r.storage_area,
-                    date: r.created_at || r.last_maintenance_date || null,
+                    date: createdDate || r.last_maintenance_date || null,
                     submitter: r.submitter || '-',
                     tasksCount: 0,
                     cancel: isCancelled,

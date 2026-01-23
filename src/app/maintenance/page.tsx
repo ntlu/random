@@ -170,6 +170,15 @@ export default function MaintenancePage() {
         const anyRepair = hasAnyRepair(sec, ter);
         const anyMaintenance = hasAnyMaintenance(sec, ter);
 
+        // Check if ALL items in list are maintenance (and list is not empty)
+        // const all = [...sec, ...ter];
+        // const allMaintenance = all.length > 0 && all.every(t => t.state === 'maintenance');
+
+        // Update per user request: either 2nd OR 3rd level full maintenance is enough
+        const allSecMaintenance = sec.length > 0 && sec.every(t => t.state === 'maintenance');
+        const allTerMaintenance = ter.length > 0 && ter.every(t => t.state === 'maintenance');
+        const validMaintenanceCompletion = allSecMaintenance || allTerMaintenance;
+
         if (anyRepair) {
             if (!statusAuto.active) {
                 setStatusAuto(prev => ({ ...prev, prev: currentStatus || 'in-use', active: true, level: 'repair' }));
@@ -178,6 +187,16 @@ export default function MaintenancePage() {
             }
             if (currentStatus !== 'repaired') {
                 setForm(f => ({ ...f, status: 'repaired' }));
+            }
+            return;
+        }
+
+        if (validMaintenanceCompletion) {
+            if (currentStatus !== 'in-use') {
+                setForm(f => ({ ...f, status: 'in-use' }));
+            }
+            if (statusAuto.active) {
+                setStatusAuto({ active: false, prev: 'in-use', level: null });
             }
             return;
         }
@@ -303,7 +322,6 @@ export default function MaintenancePage() {
 
                 setSecondaryTasks(sec);
                 setTertiaryTasks(ter);
-                updateStatusByTasks(sec, ter, item.status || 'in-use');
             }
         } catch (err) {
             console.error('fetchMaintenanceData error:', err);
@@ -372,7 +390,7 @@ export default function MaintenancePage() {
 
             setHydratedFromLS(true);
             setShowForm(true);
-            updateStatusByTasks(sec, ter, item.status || 'in-use');
+
         } catch (e) {
             console.error('hydrateFromLocalStorage error', e);
         }
