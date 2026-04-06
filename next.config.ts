@@ -5,7 +5,7 @@ const withNextIntl = createNextIntlPlugin();
 
 const nextConfig: NextConfig = {
   output: 'export',
-  basePath: '/ems',
+  basePath: '/random',
   trailingSlash: true,
   images: {
     unoptimized: true,

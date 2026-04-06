@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
-import ThemeRegistry from "@/components/ThemeRegistry";
+import { ThemeProvider } from "@/components/ThemeProvider";
 import { getMessages } from 'next-intl/server';
 import NextIntlProvider from "@/components/NextIntlProvider";
 import { defaultLocale } from "@/navigation";
@@ -9,7 +9,7 @@ import { defaultLocale } from "@/navigation";
 const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
-    title: "EMS",
+    title: "Random",
     description: "Employee Management System",
 };
 
@@ -38,9 +38,9 @@ export default async function RootLayout({
                     initialMessages={initialMessages}
                     allMessages={allMessages}
                 >
-                    <ThemeRegistry>
+                    <ThemeProvider>
                         {children}
-                    </ThemeRegistry>
+                    </ThemeProvider>
                 </NextIntlProvider>
             </body>
         </html>

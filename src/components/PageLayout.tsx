@@ -20,12 +20,7 @@ import {
 } from '@mui/material';
 import {
     Menu as MenuIcon,
-    LayoutDashboard,
-    ScanSearch,
     View,
-    FileSignature,
-    Wrench,
-    Trash2,
     LogOut,
     Globe
 } from 'lucide-react';
@@ -56,17 +51,10 @@ export default function PageLayout({ children }: { children: React.ReactNode }) 
     };
 
     const menuItems = [
-        { title: 'Select Task', to: '/select-task', icon: <ScanSearch /> },
-        { title: 'Dashboard', to: '/overview', icon: <View />, roles: ['admin'] },
-        { title: 'Maintenance Data', to: '/tbl-maintenance', icon: <FileSignature /> },
-        { title: 'Repair Data', to: '/tbl-repair', icon: <Wrench /> },
-        { title: 'Deleted Data', to: '/tbl-deleted-data', icon: <Trash2 />, roles: ['admin'] },
+        { title: 'Dashboard', to: '/overview', icon: <View /> },
     ];
 
-    const filteredItems = menuItems.filter(item => {
-        if (!item.roles) return true;
-        return activeUser?.role && item.roles.includes(activeUser.role);
-    });
+    const filteredItems = menuItems;
 
     if (isLoading) {
         return null; // Or a loading spinner
@@ -87,7 +75,7 @@ export default function PageLayout({ children }: { children: React.ReactNode }) 
                     </IconButton>
                     <Box sx={{ flexGrow: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
                         <Typography variant="h6" noWrap component="div">
-                            EMS
+                            Random
                         </Typography>
                         <Chip
                             label="V.1.0.2"
